@@ -2042,10 +2042,11 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
         console.error("AI Communication Error:", error);
 
-        const isDailyLimit = /Daily (chat|image upload|document upload) limit reached/i.test(error.message);
+        const isDailyLimit = /Daily (image upload|document upload) limit reached/i.test(error.message);
         addMessage(
-            isDailyLimit ? error.message + ". Try again tomorrow." :
-                "Sorry, I couldn't connect to my AI brain.\n\nError: " + error.message,
+            isDailyLimit
+                ? "Your Daily Free Usage Limit Is Reached..."
+                : "Sorry Cadencea Servers Are in Too Rush at this hour, Try again after few minutes",
             "ai"
         );
 
