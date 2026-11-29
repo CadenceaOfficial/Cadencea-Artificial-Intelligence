@@ -1540,6 +1540,31 @@ body:not(.dark) .welcome-box {
 
 }
 
+.welcome-box .install-app-button {
+
+    margin-top: 18px;
+    background: linear-gradient(135deg, #ff7900, #ff9a3d);
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(255, 121, 0, .2);
+
+}
+
+.welcome-box .install-app-button[hidden],
+.install-app-help[hidden] {
+
+    display: none;
+
+}
+
+.welcome-box .install-app-help {
+
+    margin: 14px 0 0;
+    color: var(--text-light);
+    font-size: 11px;
+    line-height: 1.6;
+
+}
+
 @keyframes popup {
 
     from {

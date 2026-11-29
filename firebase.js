@@ -2,6 +2,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebas
 
 import { getFirestore } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+import {
+    initializeAppCheck,
+    ReCaptchaEnterpriseProvider
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
+
 import { 
     getAuth,
     GoogleAuthProvider
@@ -18,6 +23,15 @@ const firebaseConfig = {
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
+
+// Start App Check before accessing Firebase services so every request carries
+// an attestation token. This site key is public and restricted to production hosts.
+export const appCheck = initializeAppCheck(app, {
+  provider: new ReCaptchaEnterpriseProvider(
+      "6LcaQjYuAAAAAN_Egye8K4hwtimJPWtRJo-_HDGU",
+  ),
+  isTokenAutoRefreshEnabled: true,
+});
 
 // Export services
 export const db = getFirestore(app);
