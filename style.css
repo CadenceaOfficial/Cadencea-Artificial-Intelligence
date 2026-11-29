@@ -422,7 +422,7 @@ main {
 
     padding: 35px 8%;
 
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
 
 }
 
@@ -953,6 +953,148 @@ main {
 
 }
 
+.message-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 1px;
+}
+
+.message-actions .copy-btn,
+.response-action-btn {
+    min-height: 32px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-2);
+    color: var(--text-light);
+    font-size: 11px;
+    font-weight: 600;
+    transition: color .16s, background .16s, border-color .16s;
+}
+
+.message-actions .copy-btn {
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    cursor: pointer;
+}
+
+.response-action-btn {
+    padding: 0 10px;
+}
+
+.message-actions .copy-btn:hover,
+.response-action-btn:hover {
+    border-color: rgba(214, 170, 122, .38);
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.report-dialog {
+    width: min(520px, calc(100vw - 28px));
+    max-height: min(86dvh, 760px);
+    overflow: auto;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 24px 90px rgba(0, 0, 0, .48);
+}
+
+.report-dialog::backdrop {
+    background: rgba(0, 0, 0, .62);
+    backdrop-filter: blur(4px);
+}
+
+.report-dialog form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 22px;
+}
+
+.report-dialog-header h2 {
+    margin: 0;
+    font-size: 18px;
+    letter-spacing: -.02em;
+}
+
+.report-dialog-header p {
+    margin: 6px 0 4px;
+    color: var(--text-light);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.report-field-label {
+    margin-top: 4px;
+    color: var(--text-light);
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.report-response-preview {
+    max-height: 180px;
+    overflow: auto;
+    margin: 0;
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#reportDetails {
+    width: 100%;
+    min-height: 88px;
+    max-height: 200px;
+    resize: vertical;
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    outline: none;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#reportDetails:focus {
+    border-color: rgba(214, 170, 122, .55);
+}
+
+.report-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 5px;
+}
+
+.report-dialog-actions button {
+    min-height: 38px;
+    padding: 0 13px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.report-dialog-actions .report-open-email-button {
+    border-color: transparent;
+    background: linear-gradient(135deg, #ff7900, #ff9a3d);
+    color: #fff;
+}
+
 
 /* ==========================================
    INPUT AREA
@@ -1336,6 +1478,45 @@ body:not(.dark) #stopResponse:hover:not(:disabled) {
 
     border: 2px solid var(--accent);
 
+}
+
+.document-preview-card {
+    display: flex;
+    min-width: 0;
+    max-width: min(290px, calc(100vw - 32px));
+    align-items: center;
+    gap: 9px;
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+    color: var(--text);
+    box-shadow: var(--shadow);
+}
+
+.document-preview-icon {
+    display: grid;
+    width: 34px;
+    height: 38px;
+    flex: 0 0 34px;
+    place-items: center;
+    border: 1px solid rgba(255, 121, 0, .24);
+    border-radius: 8px;
+    background: rgba(255, 121, 0, .1);
+    color: var(--accent2);
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: .04em;
+}
+
+.document-preview-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 

@@ -98,6 +98,11 @@ const themeToggle = document.getElementById("themeToggle");
 
 const imageUpload = document.getElementById("imageUpload");
 const imagePreview = document.getElementById("imagePreview");
+const reportDialog = document.getElementById("reportDialog");
+const reportForm = document.getElementById("reportForm");
+const reportDetails = document.getElementById("reportDetails");
+const reportResponsePreview = document.getElementById("reportResponsePreview");
+const closeReportDialogButton = document.getElementById("closeReportDialog");
 
 const attachBtn = document.getElementById("attach");
 const voiceBtn = document.getElementById("voice");
@@ -119,6 +124,9 @@ const documentUpload = document.getElementById("documentUpload");
 let currentUserId = null;
 let currentUserName = "You";
 let selectedImage = null;
+let chatAutoScrollFrame = null;
+let pauseChatAutoScroll = false;
+let reportResponseText = "";
 let isSending = false;
 let activeRequestController = null;
 let activeChatId = null;
@@ -556,7 +564,10 @@ function createCopyButton(text) {
 
     const button = document.createElement("button");
 
+    button.type = "button";
     button.className = "copy-btn";
+    button.setAttribute("aria-label", "Copy response");
+    button.title = "Copy response";
 
     button.innerHTML = `
         <img
@@ -597,6 +608,156 @@ function createCopyButton(text) {
     return button;
 }
 
+function openReportDialog(responseText) {
+    reportResponseText = String(responseText || "");
+    if (reportResponsePreview) reportResponsePreview.textContent = reportResponseText;
+    if (reportDetails) reportDetails.value = "";
+
+    if (reportDialog?.showModal) {
+        reportDialog.showModal();
+    } else {
+        reportDialog?.setAttribute("open", "");
+    }
+}
+
+function createMessageActions(text) {
+    const actions = document.createElement("div");
+    actions.className = "message-actions";
+
+    actions.appendChild(createCopyButton(text));
+
+    const shareButton = document.createElement("button");
+    shareButton.type = "button";
+    shareButton.className = "response-action-btn";
+    shareButton.textContent = "Share";
+    shareButton.setAttribute("aria-label", "Share this AI response");
+    shareButton.title = "Share this response";
+    shareButton.addEventListener("click", async () => {
+        try {
+            if (typeof navigator.share === "function") {
+                await navigator.share({
+                    title: "Cadei AI response",
+                    text
+                });
+                shareButton.textContent = "Shared";
+            } else if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+                shareButton.textContent = "Copied";
+            } else {
+                window.alert("Sharing isn't available in this browser.");
+                return;
+            }
+
+            window.setTimeout(() => {
+                shareButton.textContent = "Share";
+            }, 1600);
+        } catch (error) {
+            if (error?.name !== "AbortError") {
+                console.warn("Response could not be shared.", error);
+            }
+        }
+    });
+    actions.appendChild(shareButton);
+
+    const reportButton = document.createElement("button");
+    reportButton.type = "button";
+    reportButton.className = "response-action-btn";
+    reportButton.textContent = "Report";
+    reportButton.setAttribute("aria-label", "Report this AI response");
+    reportButton.title = "Report this response";
+    reportButton.addEventListener("click", () => openReportDialog(text));
+    actions.appendChild(reportButton);
+
+    return actions;
+}
+
+function cancelChatAutoScroll(userInterrupted = false) {
+    if (chatAutoScrollFrame !== null) {
+        window.cancelAnimationFrame(chatAutoScrollFrame);
+        chatAutoScrollFrame = null;
+    }
+    if (userInterrupted) pauseChatAutoScroll = true;
+}
+
+function scrollChatToLatest() {
+    if (!chat || pauseChatAutoScroll) return;
+
+    cancelChatAutoScroll();
+    const startTop = chat.scrollTop;
+    const startedAt = performance.now();
+    const duration = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 560;
+
+    if (duration === 0) {
+        chat.scrollTop = chat.scrollHeight;
+        return;
+    }
+
+    const animate = now => {
+        if (pauseChatAutoScroll) {
+            chatAutoScrollFrame = null;
+            return;
+        }
+
+        const progress = Math.min(1, (now - startedAt) / duration);
+        const easedProgress = 1 - Math.pow(1 - progress, 3);
+        const latestTop = Math.max(0, chat.scrollHeight - chat.clientHeight);
+        chat.scrollTop = startTop + (latestTop - startTop) * easedProgress;
+
+        if (progress < 1) {
+            chatAutoScrollFrame = window.requestAnimationFrame(animate);
+        } else {
+            chatAutoScrollFrame = null;
+        }
+    };
+
+    chatAutoScrollFrame = window.requestAnimationFrame(animate);
+}
+
+function focusComposerIfDesktop() {
+    if (!input || window.matchMedia?.(MOBILE_TABLET_MEDIA_QUERY).matches) return;
+    input.focus({ preventScroll: true });
+}
+
+chat?.addEventListener("wheel", () => cancelChatAutoScroll(true), { passive: true });
+chat?.addEventListener("touchstart", () => cancelChatAutoScroll(true), { passive: true });
+chat?.addEventListener("pointerdown", () => cancelChatAutoScroll(true), { passive: true });
+chat?.addEventListener("keydown", event => {
+    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) {
+        cancelChatAutoScroll(true);
+    }
+});
+
+closeReportDialogButton?.addEventListener("click", () => {
+    if (reportDialog?.close) reportDialog.close();
+    else reportDialog?.removeAttribute("open");
+});
+
+reportDialog?.addEventListener("click", event => {
+    if (event.target === reportDialog && reportDialog.close) reportDialog.close();
+});
+
+reportForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    const note = reportDetails?.value.trim() || "No additional note provided.";
+    const emailBody = [
+        "Please review this Cadei AI response.",
+        "",
+        "My note:",
+        note,
+        "",
+        "Reported AI response:",
+        "-----",
+        reportResponseText,
+        "-----"
+    ].join("\n");
+    const emailUrl = "mailto:shouryasinha.ai@gmail.com"
+        + "?subject=" + encodeURIComponent("Cadei AI response report")
+        + "&body=" + encodeURIComponent(emailBody);
+
+    if (reportDialog?.close) reportDialog.close();
+    else reportDialog?.removeAttribute("open");
+    window.location.href = emailUrl;
+});
 
 // =======================================
 // ADD MESSAGE
@@ -612,16 +773,13 @@ function addMessage(text, type) {
 
     if (type === "ai") {
 
-        message.appendChild(createCopyButton(text));
+        message.appendChild(createMessageActions(text));
 
     }
 
     chat.appendChild(message);
 
-    chat.scrollTo({
-        top: chat.scrollHeight,
-        behavior: "smooth"
-    });
+    scrollChatToLatest();
 
     return message;
 }
@@ -638,7 +796,7 @@ function typeMessage(message, text) {
     content.innerHTML = safeMarkdownHtml(text);
     renderMathExpressions(content);
 
-    chat.scrollTop = chat.scrollHeight;
+    scrollChatToLatest();
 
     return text;
 
@@ -982,7 +1140,7 @@ function appendHistoryMessage(messageData) {
     message.appendChild(renderMarkdown(messageData.text));
 
     if (messageData.sender === "ai") {
-        message.appendChild(createCopyButton(messageData.text));
+        message.appendChild(createMessageActions(messageData.text));
     }
 
     chat.appendChild(message);
@@ -1021,7 +1179,7 @@ function startNewChat() {
     const chatId = `chat-${crypto.randomUUID()}`;
     messagesByChatId.set(chatId, []);
     openChat(chatId);
-    input?.focus();
+    focusComposerIfDesktop();
 }
 
 function chatMemoryFor(chatId, currentPrompt = "") {
@@ -1483,7 +1641,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId) {
 
     chat.appendChild(typing);
 
-    chat.scrollTop = chat.scrollHeight;
+    scrollChatToLatest();
 
     try {
 
@@ -1681,7 +1839,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId) {
         // -----------------------------
 
         displayedReply = typeMessage(responseMessage, reply);
-        responseMessage.appendChild(createCopyButton(displayedReply));
+        responseMessage.appendChild(createMessageActions(displayedReply));
 
         // -----------------------------
         // SAVE AI RESPONSE
@@ -1728,26 +1886,6 @@ async function aiReply(text, image, savedMessageId, signal, chatId) {
     } finally {
 
         typing.remove();
-
-        // Clear image after processing
-
-        selectedImage = null;
-
-        if (imageUpload) {
-            imageUpload.value = "";
-        }
-
-        if (cameraUpload) {
-            cameraUpload.value = "";
-        }
-
-        if (imagePreview) {
-
-            imagePreview.innerHTML = "";
-
-            imagePreview.style.display = "none";
-
-        }
 
     }
 
@@ -1838,9 +1976,14 @@ async function sendMessage({ animateFromComposer = false } = {}) {
         return;
     }
 
+    cancelChatAutoScroll();
+    pauseChatAutoScroll = false;
     const requestController = new AbortController();
     activeRequestController = requestController;
     isSending = true;
+    if (window.matchMedia?.(MOBILE_TABLET_MEDIA_QUERY).matches) {
+        input.blur();
+    }
 
     if (send) {
         send.disabled = true;
@@ -1897,7 +2040,11 @@ async function sendMessage({ animateFromComposer = false } = {}) {
         chat.querySelector(".empty-chat-state")?.remove();
         chat.appendChild(message);
 
-        chat.scrollTop = chat.scrollHeight;
+        scrollChatToLatest();
+        selectedImage = null;
+        clearAttachmentPreview();
+        if (imageUpload) imageUpload.value = "";
+        if (cameraUpload) cameraUpload.value = "";
 
         if (text && composerRect) {
             animatePromptToMessage(composerRect, message, text);
@@ -1957,8 +2104,6 @@ async function sendMessage({ animateFromComposer = false } = {}) {
 
         renderChatList();
 
-        input.focus();
-
     }
 
 }
@@ -2012,6 +2157,11 @@ if (input) {
 // IMAGE ATTACHMENT MENU
 // =======================================
 
+function closeAttachmentMenu() {
+    attachMenu?.classList.remove("show");
+    attachBtn?.setAttribute("aria-expanded", "false");
+}
+
 if (attachBtn && attachMenu) {
 
     attachBtn.addEventListener("click", (e) => {
@@ -2020,16 +2170,24 @@ if (attachBtn && attachMenu) {
 
         e.stopPropagation();
 
-        attachMenu.classList.toggle("show");
+        const isOpen = attachMenu.classList.toggle("show");
+        attachBtn.setAttribute("aria-expanded", String(isOpen));
 
     });
 
 }
 
+document.addEventListener("click", event => {
+    const wrapper = attachBtn?.closest(".attachment-wrapper");
+    if (attachMenu?.classList.contains("show") && wrapper && !wrapper.contains(event.target)) {
+        closeAttachmentMenu();
+    }
+});
+
 if (pickImage && imageUpload) {
     pickImage.addEventListener("click", (e) => {
         e.preventDefault();
-        attachMenu?.classList.remove("show");
+        closeAttachmentMenu();
         imageUpload.click();
     });
 }
@@ -2042,7 +2200,7 @@ if (pickCamera && cameraUpload) {
 
         e.preventDefault();
 
-        attachMenu?.classList.remove("show");
+        closeAttachmentMenu();
 
         cameraUpload.click();
 
@@ -2056,7 +2214,7 @@ if (pickDocument && documentUpload) {
 
         e.preventDefault();
 
-        attachMenu?.classList.remove("show");
+        closeAttachmentMenu();
 
         documentUpload.click();
 
@@ -2076,6 +2234,31 @@ const allowedImageTypes = new Set([
     "image/webp"
 ]);
 
+function clearAttachmentPreview() {
+    imagePreview?.replaceChildren();
+    if (imagePreview) imagePreview.style.display = "none";
+}
+
+function showDocumentPreview(fileName) {
+    if (!imagePreview) return;
+
+    const preview = document.createElement("div");
+    preview.className = "document-preview-card";
+    preview.setAttribute("role", "status");
+
+    const icon = document.createElement("span");
+    icon.className = "document-preview-icon";
+    icon.textContent = "TXT";
+
+    const name = document.createElement("span");
+    name.className = "document-preview-name";
+    name.textContent = fileName;
+
+    preview.append(icon, name);
+    imagePreview.appendChild(preview);
+    imagePreview.style.display = "flex";
+}
+
 function handleImageSelection(event) {
 
     const imageInput = event.currentTarget;
@@ -2084,8 +2267,10 @@ function handleImageSelection(event) {
     if (!file) return;
 
     selectedImage = null;
-    imagePreview?.replaceChildren();
-    if (imagePreview) imagePreview.style.display = "none";
+    imagePreview?.querySelectorAll(".preview-image").forEach(preview => preview.remove());
+    if (imagePreview && imagePreview.childElementCount === 0) {
+        imagePreview.style.display = "none";
+    }
 
     if (!allowedImageTypes.has(file.type.toLowerCase())) {
 
@@ -2118,8 +2303,8 @@ function handleImageSelection(event) {
         preview.className = "preview-image";
         preview.alt = "Image attachment preview";
 
-        imagePreview.replaceChildren(preview);
-        imagePreview.style.display = "block";
+        imagePreview.appendChild(preview);
+        imagePreview.style.display = "flex";
     };
 
     reader.onerror = () => {
@@ -2157,7 +2342,8 @@ if (documentUpload) {
             input.value = input.value.trim()
                 ? `${input.value.trim()}\n\n${attachment}`
                 : attachment;
-            input.focus();
+            showDocumentPreview(file.name);
+            focusComposerIfDesktop();
         } catch (error) {
             console.error("Document Read Error:", error);
             alert("That text file could not be read.");
@@ -2280,19 +2466,6 @@ sidebarThemeToggle?.addEventListener("click", toggleTheme);
 // =======================================
 // AUTO FOCUS
 // =======================================
-
-window.addEventListener("load", () => {
-
-    setTimeout(() => {
-
-        if (input) {
-            input.focus();
-        }
-
-    }, 300);
-
-});
-
 
 // =======================================
 // CADENCE AI INITIALIZED

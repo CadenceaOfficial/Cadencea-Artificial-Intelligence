@@ -219,7 +219,7 @@
                 <!-- Attachment Button -->
                 <div class="attachment-wrapper">
 
-                    <button id="attach" type="button" aria-label="Attach file">
+                    <button id="attach" type="button" aria-label="Attach file" aria-expanded="false">
 
                         <img
                             src="https://raw.githubusercontent.com/CadenceaOfficial/Cadencea-Artificial-Intelligence/ec8eccc96f4791f5fe4046657987756b3e952104/icons/plus%20.svg"
@@ -300,6 +300,28 @@
 
     </div>
 
+    <dialog id="reportDialog" class="report-dialog" aria-labelledby="reportDialogTitle">
+        <form id="reportForm">
+            <div class="report-dialog-header">
+                <div>
+                    <h2 id="reportDialogTitle">Report this response</h2>
+                    <p>The response will be included in an email draft for review.</p>
+                </div>
+            </div>
+
+            <label class="report-field-label" for="reportResponsePreview">AI response</label>
+            <pre id="reportResponsePreview" class="report-response-preview"></pre>
+
+            <label class="report-field-label" for="reportDetails">What should we know?</label>
+            <textarea id="reportDetails" maxlength="2000"
+                placeholder="Add a note about what seems wrong or concerning."></textarea>
+
+            <div class="report-dialog-actions">
+                <button id="closeReportDialog" type="button" class="report-cancel-button">Cancel</button>
+                <button type="submit" class="report-open-email-button">Open email</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- JavaScript Libraries -->
 

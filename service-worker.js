@@ -1,4 +1,4 @@
-const CACHE_NAME = "cadence-ai-shell-v3";
+const CACHE_NAME = "cadence-ai-shell-v4";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
