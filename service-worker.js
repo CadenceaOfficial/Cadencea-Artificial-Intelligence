@@ -1,4 +1,4 @@
-const CACHE_NAME = "cadence-ai-shell-v2";
+const CACHE_NAME = "cadence-ai-shell-v3";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
@@ -9,11 +9,11 @@ const APP_SHELL = [
   "./firebase.js",
   "./manifest.webmanifest",
   "./cadencea-mark.png",
-  "./pwa-icons/icon-180.png",
-  "./pwa-icons/icon-192.png",
-  "./pwa-icons/icon-512.png",
-  "./pwa-icons/icon-maskable-192.png",
-  "./pwa-icons/icon-maskable-512.png"
+  "./pwa-icons/cadei-apple-touch-180.png",
+  "./pwa-icons/cadei-icon-192.png",
+  "./pwa-icons/cadei-icon-512.png",
+  "./pwa-icons/cadei-maskable-192.png",
+  "./pwa-icons/cadei-maskable-512.png"
 ].map((path) => new URL(path, APP_BASE).href);
 const APP_ROOT_PATH = APP_BASE.pathname;
 const APP_INDEX_URL = new URL("./index.html", APP_BASE).href;
