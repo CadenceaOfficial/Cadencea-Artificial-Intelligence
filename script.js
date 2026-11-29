@@ -129,6 +129,7 @@ let currentUserName = "You";
 let selectedImage = null;
 let selectedDocument = null;
 let dailyUsage = null;
+let dailyUsageUserId = null;
 let chatAutoScrollFrame = null;
 let pauseChatAutoScroll = false;
 let reportResponseText = "";
@@ -195,19 +196,26 @@ function updateStorageUsageMeter() {
     }
 }
 
-function applyDailyUsage(result) {
+function applyDailyUsage(result, userId = currentUserId) {
+    if (!userId || userId !== currentUserId) return;
     if (!result?.usage || typeof result.usage !== "object") return;
     dailyUsage = {
         usage: result.usage,
         limits: result.limits || DAILY_USAGE_LIMITS,
         day: result.day || null
     };
+    dailyUsageUserId = userId;
     renderDailyUsage();
 }
 
+function getCurrentDailyUsage() {
+    return dailyUsageUserId === currentUserId ? dailyUsage : null;
+}
+
 function renderDailyUsage() {
-    const usage = dailyUsage?.usage;
-    const limits = dailyUsage?.limits || DAILY_USAGE_LIMITS;
+    const currentUsage = getCurrentDailyUsage();
+    const usage = currentUsage?.usage;
+    const limits = currentUsage?.limits || DAILY_USAGE_LIMITS;
     const count = key => Number.isSafeInteger(usage?.[key]) ? usage[key] : null;
     const formatCount = (key, label) => {
         const used = count(key);
@@ -257,16 +265,33 @@ function renderDailyUsage() {
 }
 
 async function refreshDailyUsage() {
+    const user = auth.currentUser;
+    const userId = user?.uid;
+    if (!userId || userId !== currentUserId) {
+        dailyUsage = null;
+        dailyUsageUserId = null;
+        renderDailyUsage();
+        return;
+    }
+
     let token;
     try {
-        token = await auth.currentUser?.getIdToken();
+        token = await user.getIdToken();
     } catch (error) {
         console.warn("Daily usage status could not be loaded.");
+        if (currentUserId === userId) {
+            dailyUsage = null;
+            dailyUsageUserId = null;
+            renderDailyUsage();
+        }
         return;
     }
     if (!token) {
-        dailyUsage = null;
-        renderDailyUsage();
+        if (currentUserId === userId) {
+            dailyUsage = null;
+            dailyUsageUserId = null;
+            renderDailyUsage();
+        }
         return;
     }
 
@@ -281,9 +306,16 @@ async function refreshDailyUsage() {
         });
         if (!response.ok) throw new Error("Daily usage could not be loaded.");
         const data = await response.json();
-        applyDailyUsage(data.usage);
+        if (currentUserId === userId && auth.currentUser?.uid === userId) {
+            applyDailyUsage(data.usage, userId);
+        }
     } catch (error) {
         console.warn("Daily usage status could not be loaded.");
+        if (currentUserId === userId) {
+            dailyUsage = null;
+            dailyUsageUserId = null;
+            renderDailyUsage();
+        }
     }
 }
 
@@ -1668,6 +1700,7 @@ onAuthStateChanged(auth, async (user) => {
         chatSessions = [];
         messagesByChatId.clear();
         dailyUsage = null;
+        dailyUsageUserId = null;
         updateStorageUsageMeter();
         renderDailyUsage();
 
@@ -1684,7 +1717,15 @@ onAuthStateChanged(auth, async (user) => {
 
     }
 
+    if (currentUserId !== user.uid) {
+        activeRequestController?.abort();
+        activeRequestController = null;
+        isSending = false;
+        dailyUsage = null;
+        dailyUsageUserId = null;
+    }
     currentUserId = user.uid;
+    renderDailyUsage();
     updateSidebarAccount(user);
 
     const photo = document.getElementById("userPhoto");
@@ -1774,9 +1815,10 @@ document.addEventListener("click", event => {
 // =======================================
 
 async function aiReply(text, image, savedMessageId, signal, chatId, attachmentType = null) {
+    const requestUserId = currentUserId;
 
     if (signal.aborted) {
-        addMessage("Response stopped.", "ai");
+        if (currentUserId === requestUserId) addMessage("Response stopped.", "ai");
         return;
     }
 
@@ -1919,7 +1961,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
         }
 
-        applyDailyUsage(data.usage);
+        applyDailyUsage(data.usage, requestUserId);
 
         if (!response.ok) {
 
@@ -2030,7 +2072,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
         if (signal.aborted || error?.name === "AbortError") {
             if (responseMessage) responseMessage.remove();
-            addMessage("Response stopped.", "ai");
+            if (currentUserId === requestUserId) addMessage("Response stopped.", "ai");
             return;
         }
 
@@ -2133,8 +2175,9 @@ async function sendMessage({ animateFromComposer = false } = {}) {
 
     if (!text && !imageToSend) return;
 
-    const usedMessages = dailyUsage?.usage?.messages;
-    const messageLimit = dailyUsage?.limits?.messages || DAILY_USAGE_LIMITS.messages;
+    const currentUsage = getCurrentDailyUsage();
+    const usedMessages = currentUsage?.usage?.messages;
+    const messageLimit = currentUsage?.limits?.messages || DAILY_USAGE_LIMITS.messages;
     if (Number.isSafeInteger(usedMessages) && usedMessages >= messageLimit) {
         addMessage("Daily chat limit reached. Try again tomorrow.", "ai");
         return;
@@ -2263,10 +2306,12 @@ async function sendMessage({ animateFromComposer = false } = {}) {
 
         console.error("Send Message Error:", error);
 
-        addMessage(
-            "Something went wrong while sending your message.",
-            "ai"
-        );
+        if (!requestController.signal.aborted) {
+            addMessage(
+                "Something went wrong while sending your message.",
+                "ai"
+            );
+        }
 
     } finally {
 
@@ -2517,8 +2562,9 @@ function handleImageSelection(event) {
         return;
     }
 
-    const usedImages = dailyUsage?.usage?.images;
-    if (Number.isSafeInteger(usedImages) && usedImages >= (dailyUsage?.limits?.images || DAILY_USAGE_LIMITS.images)) {
+    const currentUsage = getCurrentDailyUsage();
+    const usedImages = currentUsage?.usage?.images;
+    if (Number.isSafeInteger(usedImages) && usedImages >= (currentUsage?.limits?.images || DAILY_USAGE_LIMITS.images)) {
         renderDailyUsage();
         return;
     }
@@ -2605,9 +2651,10 @@ if (documentUpload) {
             return;
         }
 
-        const usedDocuments = dailyUsage?.usage?.documents;
+        const currentUsage = getCurrentDailyUsage();
+        const usedDocuments = currentUsage?.usage?.documents;
         if (Number.isSafeInteger(usedDocuments)
-            && usedDocuments >= (dailyUsage?.limits?.documents || DAILY_USAGE_LIMITS.documents)) {
+            && usedDocuments >= (currentUsage?.limits?.documents || DAILY_USAGE_LIMITS.documents)) {
             renderDailyUsage();
             documentInput.value = "";
             return;
