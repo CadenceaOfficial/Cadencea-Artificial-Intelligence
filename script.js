@@ -2477,6 +2477,13 @@ function clearAttachmentPreview() {
     if (imagePreview) imagePreview.style.display = "none";
 }
 
+function cancelImageSelection() {
+    selectedImage = null;
+    clearAttachmentPreview();
+    if (imageUpload) imageUpload.value = "";
+    if (cameraUpload) cameraUpload.value = "";
+}
+
 function showDocumentPreview(fileName) {
     if (!imagePreview) return;
 
@@ -2553,7 +2560,20 @@ function handleImageSelection(event) {
         preview.className = "preview-image";
         preview.alt = "Image attachment preview";
 
-        imagePreview.appendChild(preview);
+        const previewFrame = document.createElement("div");
+        previewFrame.className = "image-preview-item";
+        previewFrame.appendChild(preview);
+
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "image-preview-remove";
+        removeButton.setAttribute("aria-label", "Cancel image upload");
+        removeButton.title = "Cancel image upload";
+        removeButton.textContent = "×";
+        removeButton.addEventListener("click", cancelImageSelection);
+        previewFrame.appendChild(removeButton);
+
+        imagePreview.appendChild(previewFrame);
         const note = document.createElement("p");
         note.className = "image-memory-note";
         note.textContent = "Images aren’t saved to chat memory and won’t return after a refresh.";
