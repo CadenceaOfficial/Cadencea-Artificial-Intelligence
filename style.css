@@ -2553,6 +2553,90 @@ body:not(.dark) textarea {
     text-transform: uppercase;
 }
 
+.chat-list-heading-row {
+    min-height: 25px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.chat-select-mode-button {
+    margin: -5px 4px 5px 0;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text-light);
+    font-size: 10px;
+    font-weight: 650;
+    transition: color .16s, background .16s, border-color .16s;
+}
+
+.chat-select-mode-button:hover:not(:disabled),
+.chat-select-mode-button[aria-pressed="true"] {
+    border-color: rgba(214, 170, 122, .38);
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.chat-select-mode-button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.chat-selection-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: -2px 2px 8px;
+    padding: 7px 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+}
+
+.chat-selection-toolbar[hidden] {
+    display: none;
+}
+
+.chat-select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-light);
+    font-size: 10px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.chat-select-all input,
+.chat-list-select {
+    accent-color: var(--accent2);
+}
+
+.chat-delete-selected {
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid rgba(211, 106, 93, .28);
+    border-radius: 8px;
+    background: rgba(211, 106, 93, .1);
+    color: #e49a91;
+    font-size: 10px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.chat-delete-selected:hover:not(:disabled) {
+    background: rgba(211, 106, 93, .18);
+}
+
+.chat-delete-selected:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
+
 .chat-list {
     min-height: 0;
     flex: 1;
@@ -2566,8 +2650,30 @@ body:not(.dark) textarea {
     scrollbar-width: thin;
 }
 
+.chat-list-row {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.chat-list-select {
+    display: none;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    margin: 0 1px 0 4px;
+    cursor: pointer;
+}
+
+.sidebar.chat-selection-mode .chat-list-select {
+    display: block;
+}
+
 .chat-list-item {
     width: 100%;
+    min-width: 0;
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -2583,6 +2689,11 @@ body:not(.dark) textarea {
 .chat-list-item:hover:not(:disabled),
 .chat-list-item.active {
     border-color: var(--border);
+    background: var(--surface-2);
+}
+
+.chat-list-item.selected {
+    border-color: rgba(214, 170, 122, .42);
     background: var(--surface-2);
 }
 
@@ -2752,36 +2863,33 @@ body:not(.dark) textarea {
         visibility: hidden;
     }
 
-    .sidebar[data-mobile-corner="top-left"] {
-        top: calc(env(safe-area-inset-top, 0px) + 12px);
+    .sidebar[data-mobile-side="left"] {
+        top: clamp(
+            calc(env(safe-area-inset-top, 0px) + 12px),
+            calc(var(--sidebar-anchor-y, 50%) - 48px),
+            calc(100dvh - env(safe-area-inset-bottom, 0px) - 108px)
+        );
         right: auto;
         bottom: auto;
         left: calc(env(safe-area-inset-left, 0px) + 8px);
         transform: none;
     }
 
-    .sidebar[data-mobile-corner="top-right"] {
-        top: calc(env(safe-area-inset-top, 0px) + 12px);
+    .sidebar[data-mobile-side="right"] {
+        top: clamp(
+            calc(env(safe-area-inset-top, 0px) + 12px),
+            calc(var(--sidebar-anchor-y, 50%) - 48px),
+            calc(100dvh - env(safe-area-inset-bottom, 0px) - 108px)
+        );
         right: calc(env(safe-area-inset-right, 0px) + 8px);
         bottom: auto;
         left: auto;
         transform: none;
     }
 
-    .sidebar[data-mobile-corner="bottom-left"] {
-        top: auto;
-        right: auto;
-        bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-        left: calc(env(safe-area-inset-left, 0px) + 8px);
-        transform: none;
-    }
-
-    .sidebar[data-mobile-corner="bottom-right"] {
-        top: auto;
-        right: calc(env(safe-area-inset-right, 0px) + 8px);
-        bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-        left: auto;
-        transform: none;
+    .sidebar.is-open[data-mobile-side] {
+        top: 50%;
+        transform: translateY(-50%);
     }
 
     .sidebar[data-dragging="true"] {

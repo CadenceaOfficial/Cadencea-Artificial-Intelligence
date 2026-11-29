@@ -8,7 +8,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Cadence AI">
+    <meta name="apple-mobile-web-app-title" content="Cadei">
 
     <title>Cadence AI</title>
 
@@ -77,10 +77,10 @@
 
             <button id="installAppButton" class="install-app-button" type="button" hidden>
                 <span aria-hidden="true">＋</span>
-                Install Cadence AI
+                Install Cadei
             </button>
             <p id="installAppHelp" class="install-app-help" hidden>
-                To add Cadence AI to your Home Screen, open the Share menu and choose “Add to Home Screen.”
+                To add Cadei to your Home Screen, open the Share menu and choose “Add to Home Screen.”
             </p>
 
         </div>
@@ -112,7 +112,21 @@
                 New chat
             </button>
 
-            <div class="sidebar-section-heading">Chats</div>
+            <div class="chat-list-heading-row">
+                <div class="sidebar-section-heading">Chats</div>
+                <button id="selectChatsButton" class="chat-select-mode-button" type="button" aria-pressed="false">
+                    Select
+                </button>
+            </div>
+            <div id="chatSelectionToolbar" class="chat-selection-toolbar" hidden>
+                <label class="chat-select-all">
+                    <input id="selectAllChats" type="checkbox">
+                    <span>Select all</span>
+                </label>
+                <button id="deleteSelectedChats" class="chat-delete-selected" type="button" disabled>
+                    Delete selected (0)
+                </button>
+            </div>
             <div class="chat-list" id="chatList" aria-label="Your chats"></div>
 
             <div class="sidebar-actions">

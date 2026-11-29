@@ -20,6 +20,7 @@ import {
     collection,
     doc,
     setDoc,
+    writeBatch,
     updateDoc,
     serverTimestamp,
     getDocs
@@ -83,6 +84,10 @@ const sidebarUserName = document.getElementById("sidebarUserName");
 const sidebarUserEmail = document.getElementById("sidebarUserEmail");
 const newChatButton = document.getElementById("newChatButton");
 const chatList = document.getElementById("chatList");
+const selectChatsButton = document.getElementById("selectChatsButton");
+const chatSelectionToolbar = document.getElementById("chatSelectionToolbar");
+const selectAllChatsCheckbox = document.getElementById("selectAllChats");
+const deleteSelectedChatsButton = document.getElementById("deleteSelectedChats");
 const settingsButton = document.getElementById("settingsButton");
 const settingsPanel = document.getElementById("settingsPanel");
 const sidebarThemeToggle = document.getElementById("sidebarThemeToggle");
@@ -123,6 +128,9 @@ let loadedChatHistoryFor = null;
 let chatHistoryLoadPromise = null;
 let chatHistoryLoadUserId = null;
 const messagesByChatId = new Map();
+let chatSelectionMode = false;
+let isDeletingChats = false;
+const selectedChatIds = new Set();
 const MAX_PROMPT_LENGTH = 12_000;
 const MAX_CHAT_MEMORY_CHARS = 16_000;
 const LEGACY_CHAT_ID = "legacy";
@@ -134,7 +142,7 @@ const CHAT_REOPEN_GRACE_MS = 60_000;
 const pageNavigationType = window.performance?.getEntriesByType?.("navigation")?.[0]?.type || "navigate";
 const SIDEBAR_CORNER_KEY = "cadencea.sidebar-mobile-corner.v1";
 const MOBILE_TABLET_MEDIA_QUERY = "(max-width: 1024px), (hover: none) and (pointer: coarse)";
-const SIDEBAR_CORNERS = new Set(["top-left", "top-right", "bottom-left", "bottom-right"]);
+const SIDEBAR_SIDES = new Set(["left", "right"]);
 
 function readStoredChatTabState(storageName, key) {
     try {
@@ -285,23 +293,35 @@ function initializeMovableSidebar() {
     let suppressClickTimer = null;
 
     const clearInlinePosition = () => {
-        ["top", "right", "bottom", "left", "transform"].forEach(property => {
+        ["top", "right", "bottom", "left", "transform", "--sidebar-anchor-y"].forEach(property => {
             sidebar.style.removeProperty(property);
         });
     };
 
-    const applySavedCorner = () => {
-        const savedCorner = readStoredChatTabState("localStorage", SIDEBAR_CORNER_KEY)?.corner;
-        if (SIDEBAR_CORNERS.has(savedCorner)) {
-            sidebar.dataset.mobileCorner = savedCorner;
-        } else {
-            delete sidebar.dataset.mobileCorner;
-        }
+    const applySavedPosition = () => {
+        const saved = readStoredChatTabState("localStorage", SIDEBAR_CORNER_KEY);
+        const legacyCorner = saved?.corner;
+        const legacySide = typeof legacyCorner === "string" && legacyCorner.endsWith("right")
+            ? "right"
+            : "left";
+        const side = SIDEBAR_SIDES.has(saved?.side) ? saved.side : legacySide;
+        const legacyY = typeof legacyCorner === "string" && legacyCorner.startsWith("bottom")
+            ? 0.82
+            : 0.18;
+        const rawRatio = Number(saved?.yRatio);
+        const yRatio = Number.isFinite(rawRatio) ? Math.min(0.95, Math.max(0.05, rawRatio)) : legacyY;
+
         clearInlinePosition();
+        if (SIDEBAR_SIDES.has(saved?.side) || typeof legacyCorner === "string") {
+            sidebar.dataset.mobileSide = side;
+            sidebar.style.setProperty("--sidebar-anchor-y", `${yRatio * 100}%`);
+        } else {
+            delete sidebar.dataset.mobileSide;
+        }
     };
 
     const resetDesktopPosition = () => {
-        delete sidebar.dataset.mobileCorner;
+        delete sidebar.dataset.mobileSide;
         delete sidebar.dataset.dragging;
         clearInlinePosition();
     };
@@ -334,15 +354,17 @@ function initializeMovableSidebar() {
         const horizontalSide = bounds.left + bounds.width / 2 < window.innerWidth / 2
             ? "left"
             : "right";
-        const verticalSide = bounds.top + bounds.height / 2 < window.innerHeight / 2
-            ? "top"
-            : "bottom";
-        const corner = `${verticalSide}-${horizontalSide}`;
+        const yRatio = Math.min(0.95, Math.max(0.05,
+            (bounds.top + bounds.height / 2) / Math.max(1, window.innerHeight)));
 
-        sidebar.dataset.mobileCorner = corner;
+        sidebar.dataset.mobileSide = horizontalSide;
         delete sidebar.dataset.dragging;
         clearInlinePosition();
-        writeStoredChatTabState("localStorage", SIDEBAR_CORNER_KEY, { corner });
+        sidebar.style.setProperty("--sidebar-anchor-y", `${yRatio * 100}%`);
+        writeStoredChatTabState("localStorage", SIDEBAR_CORNER_KEY, {
+            side: horizontalSide,
+            yRatio
+        });
         suppressGeneratedClick();
     };
 
@@ -398,7 +420,7 @@ function initializeMovableSidebar() {
     sidebarToggle.addEventListener("click", suppressDragClick, true);
 
     const updateSidebarMode = event => {
-        if (event.matches) applySavedCorner();
+        if (event.matches) applySavedPosition();
         else {
             pointerDrag = null;
             resetDesktopPosition();
@@ -411,7 +433,7 @@ function initializeMovableSidebar() {
         mobileTabletMode.addListener(updateSidebarMode);
     }
 
-    if (mobileTabletMode.matches) applySavedCorner();
+    if (mobileTabletMode.matches) applySavedPosition();
     else resetDesktopPosition();
 }
 
@@ -762,22 +784,91 @@ function refreshChatSessions() {
         .sort((left, right) => right.updatedAt - left.updatedAt);
 }
 
+function getRenderableChatSessions() {
+    const sessions = [...chatSessions];
+    if (activeChatId && !sessions.some(session => session.id === activeChatId)) {
+        sessions.unshift({ id: activeChatId, title: "New chat", messages: [] });
+    }
+    return sessions;
+}
+
+function updateChatSelectionControls(sessions = getRenderableChatSessions()) {
+    const availableIds = new Set(sessions.map(session => session.id));
+    selectedChatIds.forEach(chatId => {
+        if (!availableIds.has(chatId)) selectedChatIds.delete(chatId);
+    });
+
+    if (sidebar) sidebar.classList.toggle("chat-selection-mode", chatSelectionMode);
+    if (selectChatsButton) {
+        selectChatsButton.textContent = chatSelectionMode ? "Done" : "Select";
+        selectChatsButton.setAttribute("aria-pressed", String(chatSelectionMode));
+        selectChatsButton.disabled = isSending || isDeletingChats;
+    }
+    if (chatSelectionToolbar) chatSelectionToolbar.hidden = !chatSelectionMode;
+
+    const selectedCount = [...selectedChatIds].filter(chatId => availableIds.has(chatId)).length;
+    if (deleteSelectedChatsButton) {
+        deleteSelectedChatsButton.textContent = `Delete selected (${selectedCount})`;
+        deleteSelectedChatsButton.disabled = selectedCount === 0 || isSending || isDeletingChats;
+    }
+    if (selectAllChatsCheckbox) {
+        const allSelected = sessions.length > 0 && selectedCount === sessions.length;
+        selectAllChatsCheckbox.checked = allSelected;
+        selectAllChatsCheckbox.indeterminate = selectedCount > 0 && !allSelected;
+        selectAllChatsCheckbox.disabled = sessions.length === 0 || isSending || isDeletingChats;
+    }
+}
+
+function setChatSelectionMode(enabled) {
+    if (isDeletingChats) return;
+    chatSelectionMode = Boolean(enabled);
+    if (!chatSelectionMode) selectedChatIds.clear();
+    updateChatSelectionControls();
+    renderChatList();
+}
+
+function updateRenderedChatSelection(chatId, checked) {
+    if (checked) selectedChatIds.add(chatId);
+    else selectedChatIds.delete(chatId);
+
+    const row = [...(chatList?.querySelectorAll(".chat-list-row") || [])]
+        .find(item => item.dataset.chatId === chatId);
+    const button = row?.querySelector(".chat-list-item");
+    if (button) button.classList.toggle("selected", checked);
+    updateChatSelectionControls();
+}
+
 function renderChatList() {
     if (!chatList) return;
 
     chatList.replaceChildren();
 
-    const sessions = [...chatSessions];
-    if (activeChatId && !sessions.some(session => session.id === activeChatId)) {
-        sessions.unshift({ id: activeChatId, title: "New chat", messages: [] });
-    }
+    const sessions = getRenderableChatSessions();
 
     sessions.forEach(session => {
+        const row = document.createElement("div");
+        row.className = "chat-list-row";
+        row.dataset.chatId = session.id;
+
+        if (chatSelectionMode) {
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.className = "chat-list-select";
+            checkbox.checked = selectedChatIds.has(session.id);
+            checkbox.disabled = isSending || isDeletingChats;
+            checkbox.setAttribute("aria-label", `Select ${session.title}`);
+            checkbox.addEventListener("change", () => {
+                updateRenderedChatSelection(session.id, checkbox.checked);
+            });
+            row.appendChild(checkbox);
+        }
+
         const button = document.createElement("button");
         button.type = "button";
         button.className = "chat-list-item";
         button.classList.toggle("active", session.id === activeChatId);
-        button.disabled = isSending;
+        button.classList.toggle("selected", selectedChatIds.has(session.id));
+        button.disabled = isSending || isDeletingChats;
         button.setAttribute("aria-current", session.id === activeChatId ? "page" : "false");
 
         const title = document.createElement("span");
@@ -792,14 +883,97 @@ function renderChatList() {
         button.appendChild(preview);
 
         button.addEventListener("click", () => {
+            if (chatSelectionMode) {
+                updateRenderedChatSelection(session.id, !selectedChatIds.has(session.id));
+                const checkbox = row.querySelector(".chat-list-select");
+                if (checkbox) checkbox.checked = selectedChatIds.has(session.id);
+                return;
+            }
             openChat(session.id);
             closeSidebar();
         });
 
-        chatList.appendChild(button);
+        row.appendChild(button);
+        chatList.appendChild(row);
     });
 
-    if (newChatButton) newChatButton.disabled = isSending;
+    if (newChatButton) newChatButton.disabled = isSending || isDeletingChats;
+    updateChatSelectionControls(sessions);
+}
+
+async function deleteSelectedChats() {
+    if (!currentUserId || isSending || isDeletingChats) return;
+
+    const chatIds = [...selectedChatIds];
+    if (!chatIds.length) return;
+
+    const chatCountLabel = chatIds.length === 1 ? "1 chat" : `${chatIds.length} chats`;
+    if (!window.confirm(`Delete ${chatCountLabel}? Their messages can't be recovered.`)) return;
+
+    const userId = currentUserId;
+    isDeletingChats = true;
+    renderChatList();
+    const messageReferences = chatIds.flatMap(chatId =>
+        (messagesByChatId.get(chatId) || [])
+            .filter(message => typeof message.id === "string" && message.id)
+            .map(message => ({
+                id: message.id,
+                reference: doc(db, "Users", userId, "Chats", message.id)
+            }))
+    );
+    const deletedMessageIds = new Set();
+
+    try {
+        for (let index = 0; index < messageReferences.length; index += 450) {
+            const chunk = messageReferences.slice(index, index + 450);
+            const batch = writeBatch(db);
+            chunk.forEach(message => batch.delete(message.reference));
+            await batch.commit();
+            chunk.forEach(message => deletedMessageIds.add(message.id));
+        }
+    } catch (error) {
+        if (currentUserId !== userId) return;
+        isDeletingChats = false;
+        chatIds.forEach(chatId => {
+            const messages = messagesByChatId.get(chatId) || [];
+            const remaining = messages.filter(message => !deletedMessageIds.has(message.id));
+            if (remaining.length === messages.length) return;
+            if (remaining.length) messagesByChatId.set(chatId, remaining);
+            else messagesByChatId.delete(chatId);
+        });
+
+        const activeChatWasDeleted = chatIds.includes(activeChatId)
+            && !messagesByChatId.has(activeChatId);
+        selectedChatIds.clear();
+        chatSelectionMode = false;
+        refreshChatSessions();
+        if (activeChatWasDeleted) {
+            activeChatId = null;
+            startNewChat();
+        } else if (chatIds.includes(activeChatId)) {
+            openChat(activeChatId);
+        } else {
+            renderChatList();
+        }
+        console.error("Some selected chats could not be deleted:", error);
+        window.alert("Some chats could not be deleted. Please check your connection and try again.");
+        return;
+    }
+
+    if (currentUserId !== userId) return;
+    isDeletingChats = false;
+    const activeChatWasDeleted = chatIds.includes(activeChatId);
+    chatIds.forEach(chatId => messagesByChatId.delete(chatId));
+    selectedChatIds.clear();
+    chatSelectionMode = false;
+    refreshChatSessions();
+
+    if (activeChatWasDeleted) {
+        activeChatId = null;
+        startNewChat();
+    } else {
+        renderChatList();
+    }
 }
 
 function appendHistoryMessage(messageData) {
@@ -1183,6 +1357,9 @@ onAuthStateChanged(auth, async (user) => {
         chatHistoryLoadPromise = null;
         chatHistoryLoadUserId = null;
         activeChatId = null;
+        chatSelectionMode = false;
+        isDeletingChats = false;
+        selectedChatIds.clear();
         chatSessions = [];
         messagesByChatId.clear();
 
@@ -1228,6 +1405,27 @@ if (newChatButton) {
         startNewChat();
         closeSidebar();
     });
+}
+
+if (selectChatsButton) {
+    selectChatsButton.addEventListener("click", () => {
+        setChatSelectionMode(!chatSelectionMode);
+    });
+}
+
+if (selectAllChatsCheckbox) {
+    selectAllChatsCheckbox.addEventListener("change", () => {
+        if (selectAllChatsCheckbox.checked) {
+            getRenderableChatSessions().forEach(session => selectedChatIds.add(session.id));
+        } else {
+            selectedChatIds.clear();
+        }
+        renderChatList();
+    });
+}
+
+if (deleteSelectedChatsButton) {
+    deleteSelectedChatsButton.addEventListener("click", deleteSelectedChats);
 }
 
 if (settingsButton && settingsPanel) {
