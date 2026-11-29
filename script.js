@@ -76,13 +76,7 @@ const sidebarUserName = document.getElementById("sidebarUserName");
 const sidebarUserEmail = document.getElementById("sidebarUserEmail");
 const newChatButton = document.getElementById("newChatButton");
 const chatList = document.getElementById("chatList");
-const storageUsageBar = document.getElementById("storageUsageBar");
-const storageUsageProgress = document.querySelector(".sidebar-storage-bar");
-const storageTotalLabel = document.getElementById("storageTotalLabel");
 const storageUsedLabel = document.getElementById("storageUsedLabel");
-const storageLeftLabel = document.getElementById("storageLeftLabel");
-const storageUsageMessage = document.getElementById("storageUsageMessage");
-const chatDailyUsage = document.getElementById("chatDailyUsage");
 const imageDailyUsage = document.getElementById("imageDailyUsage");
 const documentDailyUsage = document.getElementById("documentDailyUsage");
 const imageUploadUsageStatus = document.getElementById("imageUploadUsageStatus");
@@ -147,8 +141,7 @@ let isDeletingChats = false;
 const selectedChatIds = new Set();
 const MAX_PROMPT_LENGTH = 12_000;
 const MAX_CHAT_MEMORY_CHARS = 16_000;
-const CHAT_STORAGE_LIMIT_BYTES = 10 * 1024 * 1024;
-const DAILY_USAGE_LIMITS = Object.freeze({ messages: 2, images: 2, documents: 2 });
+const DAILY_USAGE_LIMITS = Object.freeze({ images: 2, documents: 2 });
 const LEGACY_CHAT_ID = "legacy";
 const CHAT_MESSAGE_MARKER = "--message--";
 const CHAT_TAB_STATE_KEY = "cadencea.active-chat-tab.v1";
@@ -181,19 +174,7 @@ function calculateStoredChatBytes() {
 
 function updateStorageUsageMeter() {
     const usedBytes = calculateStoredChatBytes();
-    const remainingBytes = Math.max(0, CHAT_STORAGE_LIMIT_BYTES - usedBytes);
-    const percent = Math.min(100, (usedBytes / CHAT_STORAGE_LIMIT_BYTES) * 100);
-
-    if (storageUsageBar) storageUsageBar.style.width = percent + "%";
-    if (storageUsageProgress) storageUsageProgress.setAttribute("aria-valuenow", String(Math.round(percent)));
-    if (storageTotalLabel) storageTotalLabel.textContent = formatBytes(CHAT_STORAGE_LIMIT_BYTES) + " total";
-    if (storageUsedLabel) storageUsedLabel.textContent = formatBytes(usedBytes) + " used";
-    if (storageLeftLabel) storageLeftLabel.textContent = formatBytes(remainingBytes) + " left";
-    if (storageUsageMessage) {
-        storageUsageMessage.textContent = usedBytes >= CHAT_STORAGE_LIMIT_BYTES
-            ? "Storage is full. New chat messages won’t be saved."
-            : "Estimated text storage. Uploaded images are temporary.";
-    }
+    if (storageUsedLabel) storageUsedLabel.textContent = formatBytes(usedBytes) + " estimated";
 }
 
 function applyDailyUsage(result, userId = currentUserId) {
@@ -222,12 +203,6 @@ function renderDailyUsage() {
         return used === null ? label + " —/" + limits[key] : label + " " + used + "/" + limits[key];
     };
 
-    if (chatDailyUsage) {
-        const used = count("messages");
-        chatDailyUsage.textContent = used !== null && used >= limits.messages
-            ? "Chat limit reached"
-            : formatCount("messages", "Chat replies");
-    }
     if (imageDailyUsage) {
         const used = count("images");
         imageDailyUsage.textContent = count("images") !== null && count("images") >= limits.images
@@ -258,9 +233,8 @@ function renderDailyUsage() {
     if (pickCamera) pickCamera.disabled = imagesOverLimit;
     if (pickDocument) pickDocument.disabled = documentsOverLimit;
     if (send) {
-        const chatsOverLimit = count("messages") !== null && count("messages") >= limits.messages;
-        send.disabled = isSending || chatsOverLimit;
-        send.title = chatsOverLimit ? "Daily chat limit reached. Try again tomorrow." : "Send message";
+        send.disabled = isSending;
+        send.title = "Send message";
     }
 }
 
@@ -1480,16 +1454,6 @@ function chatMemoryFor(chatId, currentPrompt = "") {
 async function saveMessage(text, sender, chatId = activeChatId) {
     if (!currentUserId || !text || !chatId) return null;
 
-    const currentStorageBytes = calculateStoredChatBytes();
-    const incomingBytes = new TextEncoder().encode(text).byteLength;
-    if (currentStorageBytes + incomingBytes > CHAT_STORAGE_LIMIT_BYTES) {
-        updateStorageUsageMeter();
-        if (storageUsageMessage) {
-            storageUsageMessage.textContent = "Storage limit reached. Delete chats to save new messages.";
-        }
-        return null;
-    }
-
     try {
         const messageId = `${chatId}${CHAT_MESSAGE_MARKER}${crypto.randomUUID()}`;
         const messageRef = doc(
@@ -2174,24 +2138,6 @@ async function sendMessage({ animateFromComposer = false } = {}) {
     const attachmentType = imageToSend ? "image" : documentToSend ? "document" : null;
 
     if (!text && !imageToSend) return;
-
-    const currentUsage = getCurrentDailyUsage();
-    const usedMessages = currentUsage?.usage?.messages;
-    const messageLimit = currentUsage?.limits?.messages || DAILY_USAGE_LIMITS.messages;
-    if (Number.isSafeInteger(usedMessages) && usedMessages >= messageLimit) {
-        addMessage("Daily chat limit reached. Try again tomorrow.", "ai");
-        return;
-    }
-
-    const storageMessage = text || "[Image]";
-    if (calculateStoredChatBytes() + new TextEncoder().encode(storageMessage).byteLength > CHAT_STORAGE_LIMIT_BYTES) {
-        updateStorageUsageMeter();
-        if (storageUsageMessage) {
-            storageUsageMessage.textContent = "Storage limit reached. Delete chats to save new messages.";
-        }
-        addMessage("Your chat storage is full. Delete an older chat to make room, then try again.", "ai");
-        return;
-    }
 
     if (text.length > MAX_PROMPT_LENGTH) {
         addMessage("Messages are limited to 12,000 characters.", "ai");

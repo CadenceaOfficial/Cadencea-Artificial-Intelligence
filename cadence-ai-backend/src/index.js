@@ -7,8 +7,6 @@ const MAX_HISTORY_MESSAGES = 16;
 const MAX_HISTORY_CHARS = 60_000;
 const MAX_CHAT_MEMORY_CHARS = 16_000;
 const DAILY_LIMITS = Object.freeze({
-  messages: 2,
-  titles: 50,
   images: 2,
   documents: 2,
 });
@@ -472,9 +470,7 @@ async function createChatTitle(body, userId, env, request, origin, allowedOrigin
     return jsonResponse({ error: "Chat title service is unavailable" }, 503, origin, allowedOrigins);
   }
 
-  const today = new Date().toISOString().slice(0, 10);
   const cachedTitleKey = `chat-title:${userId}:${chatId}`;
-  let reservationId;
   try {
     const cachedTitle = await env.USAGE.get(cachedTitleKey);
     if (cachedTitle) {
@@ -483,17 +479,6 @@ async function createChatTitle(body, userId, env, request, origin, allowedOrigin
   } catch (error) {
     console.error("Chat title lookup failed", error instanceof Error ? error.name : "unknown error");
     return jsonResponse({ error: "Chat title service is temporarily unavailable" }, 503, origin, allowedOrigins);
-  }
-
-  try {
-    reservationId = await reserveDailyQuota(env, userId, "titles", today);
-  } catch (error) {
-    console.error("Chat title quota reservation failed", error instanceof Error ? error.name : "unknown error");
-    return jsonResponse({ error: "Chat title service is temporarily unavailable" }, 503, origin, allowedOrigins);
-  }
-
-  if (!reservationId) {
-    return jsonResponse({ error: "Daily chat title limit reached" }, 429, origin, allowedOrigins);
   }
 
   const transcript = `First user message:\n${titleContext.user.trim()}\n\nFirst assistant reply:\n${titleContext.assistant.trim()}`;
@@ -520,8 +505,6 @@ async function createChatTitle(body, userId, env, request, origin, allowedOrigin
       return jsonResponse({ error: "No chat title was returned" }, 502, origin, allowedOrigins);
     }
 
-    await commitDailyQuota(env, userId, "titles", today, reservationId);
-    reservationId = null;
     try {
       await env.USAGE.put(cachedTitleKey, title, { expirationTtl: 31_536_000 });
     } catch (error) {
@@ -537,10 +520,6 @@ async function createChatTitle(body, userId, env, request, origin, allowedOrigin
     }
     console.error("Chat title generation failed", error instanceof Error ? error.name : "unknown error");
     return jsonResponse({ error: "Chat title generation failed" }, 502, origin, allowedOrigins);
-  } finally {
-    if (reservationId) {
-      await releaseDailyQuota(env, userId, "titles", today, reservationId);
-    }
   }
 }
 
@@ -882,7 +861,6 @@ export default {
     const today = new Date().toISOString().slice(0, 10);
     const reservations = [];
     const requestedBuckets = [
-      "messages",
       ...(attachmentType === "image" ? ["images"] : []),
       ...(attachmentType === "document" ? ["documents"] : []),
     ];
@@ -895,7 +873,6 @@ export default {
           ));
           const usage = await getDailyUsage(env, userId, today).catch(() => null);
           const labels = {
-            messages: "Daily chat limit reached",
             images: "Daily image upload limit reached",
             documents: "Daily document upload limit reached",
           };
