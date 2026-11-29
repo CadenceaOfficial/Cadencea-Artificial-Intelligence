@@ -112,6 +112,30 @@
                 New chat
             </button>
 
+            <section class="sidebar-usage" aria-label="Chat storage and daily usage">
+                <div class="sidebar-usage-heading">
+                    <strong>Chat storage</strong>
+                    <span id="storageTotalLabel">10 MB total</span>
+                </div>
+                <div class="sidebar-storage-bar" role="progressbar" aria-label="Chat storage used"
+                    aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <span id="storageUsageBar"></span>
+                </div>
+                <div class="sidebar-storage-labels">
+                    <span id="storageUsedLabel">0 B used</span>
+                    <span id="storageLeftLabel">10 MB left</span>
+                </div>
+                <p id="storageUsageMessage" class="sidebar-usage-note">
+                    Estimated text storage. Images are temporary.
+                </p>
+                <div class="sidebar-daily-usage" aria-label="Daily usage">
+                    <span>Today</span>
+                    <span id="chatDailyUsage">Chat replies —/2</span>
+                    <span id="imageDailyUsage">Images —/2</span>
+                    <span id="documentDailyUsage">Documents —/2</span>
+                </div>
+            </section>
+
             <div class="chat-list-heading-row">
                 <div class="sidebar-section-heading">Chats</div>
                 <button id="selectChatsButton" class="chat-select-mode-button" type="button" aria-pressed="false">
@@ -155,36 +179,15 @@
 
             <div class="header-left">
 
-                <div class="brand-graphic" aria-hidden="true">
-                    <svg viewBox="0 0 40 40" focusable="false">
-                        <defs>
-                            <linearGradient id="cadencea-spark-gradient" x1="6" y1="7" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-                                <stop stop-color="#ffd2a5"></stop>
-                                <stop offset="1" stop-color="#ff7900"></stop>
-                            </linearGradient>
-                        </defs>
-                        <path d="M20 4.5 24.2 15.8 35.5 20 24.2 24.2 20 35.5 15.8 24.2 4.5 20 15.8 15.8 20 4.5Z" fill="url(#cadencea-spark-gradient)"></path>
-                        <circle cx="29.5" cy="10.5" r="2" fill="#fff2e5"></circle>
-                    </svg>
-                </div>
-
                 <div class="brand">
-
-                    <h1 id="greeting">Hello!</h1>
-
-                    <p>Powered by Cadencea AI</p>
-
+                    <h1>Cadei</h1>
+                    <p>by Shourya Sinha</p>
                 </div>
 
             </div>
 
 
             <div class="header-right">
-
-                <div class="online-status">
-                    <span></span>
-                    Online
-                </div>
 
                 <button id="themeToggle" type="button" aria-label="Toggle theme">
                     ☀️
@@ -244,6 +247,10 @@
                             <img src="icons/documents.svg" class="menu-icon" alt="Document">
                         </button>
 
+                        <div class="attachment-usage-status" aria-live="polite">
+                            <span id="imageUploadUsageStatus">Images: sign in to check today’s limit.</span>
+                            <span id="documentUploadUsageStatus">Documents: sign in to check today’s limit.</span>
+                        </div>
                     </div>
 
                 </div>
@@ -258,7 +265,7 @@
                     capture="environment" hidden>
 
                 <input type="file" id="documentUpload"
-                    accept=".txt,text/plain" hidden>
+                    accept=".txt,.pdf,text/plain,application/pdf" hidden>
 
 
                 <!-- Message Input -->

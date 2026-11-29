@@ -6,7 +6,13 @@ const MAX_IMAGE_DATA_URI_CHARS = 5_700_000;
 const MAX_HISTORY_MESSAGES = 16;
 const MAX_HISTORY_CHARS = 60_000;
 const MAX_CHAT_MEMORY_CHARS = 16_000;
-const DAILY_LIMIT = 50;
+const DAILY_LIMITS = Object.freeze({
+  messages: 2,
+  titles: 50,
+  images: 2,
+  documents: 2,
+});
+const DAILY_BUCKETS = Object.keys(DAILY_LIMITS);
 const PROVIDER_TIMEOUT_MS = 30_000;
 const MAX_SIGNING_KEYS_RESPONSE_BYTES = 128 * 1024;
 const MAX_PROVIDER_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -568,6 +574,10 @@ async function releaseDailyQuota(env, userId, bucket, day, reservationId) {
   }
 }
 
+async function getDailyUsage(env, userId, day) {
+  return quotaRequest(env, userId, "status", null, day);
+}
+
 async function readBodyWithinLimit(request, maxBytes) {
   if (!request.body) return "";
 
@@ -616,16 +626,18 @@ export class UsageLimiter {
     }
 
     const { action, bucket, day, reservationId } = input || {};
+    const isStatusRequest = action === "status";
     if (
-      !["reserve", "commit", "release"].includes(action) ||
-      !["messages", "titles"].includes(bucket) ||
+      !["reserve", "commit", "release", "status"].includes(action) ||
+      (!isStatusRequest && !DAILY_BUCKETS.includes(bucket)) ||
       typeof day !== "string" || !QUOTA_DAY_PATTERN.test(day) ||
-      (action !== "reserve" && (typeof reservationId !== "string" || reservationId.length > 64))
+      (!["reserve", "status"].includes(action) &&
+        (typeof reservationId !== "string" || reservationId.length > 64))
     ) {
       return new Response("Invalid request", { status: 400 });
     }
 
-    if (action === "reserve" && reservationId !== undefined) {
+    if (["reserve", "status"].includes(action) && reservationId !== undefined) {
       return new Response("Invalid request", { status: 400 });
     }
 
@@ -634,13 +646,45 @@ export class UsageLimiter {
       if (!usage || usage.day < day) {
         usage = {
           day,
-          messages: { count: 0, reservations: [] },
-          titles: { count: 0, reservations: [] },
+          ...Object.fromEntries(DAILY_BUCKETS.map((name) => [
+            name,
+            { count: 0, reservations: [] },
+          ])),
         };
       }
 
       if (usage.day > day) {
+        if (action === "status") {
+          return {
+            day,
+            usage: Object.fromEntries(DAILY_BUCKETS.map((name) => [name, 0])),
+            limits: DAILY_LIMITS,
+          };
+        }
         return action === "reserve" ? { allowed: false } : { ok: true };
+      }
+
+      if (action === "status") {
+        for (const name of DAILY_BUCKETS) {
+          const value = usage[name];
+          if (
+            !value ||
+            !Number.isSafeInteger(value.count) ||
+            value.count < 0 ||
+            !Array.isArray(value.reservations)
+          ) {
+            usage[name] = { count: 0, reservations: [] };
+          }
+        }
+        await transaction.put("daily-usage", usage);
+        return {
+          day: usage.day,
+          usage: Object.fromEntries(DAILY_BUCKETS.map((name) => [
+            name,
+            usage[name].count,
+          ])),
+          limits: DAILY_LIMITS,
+        };
       }
 
       const bucketUsage = usage[bucket];
@@ -657,7 +701,7 @@ export class UsageLimiter {
       const state = usage[bucket];
       let response;
       if (action === "reserve") {
-        if (state.count >= DAILY_LIMIT) {
+        if (state.count >= DAILY_LIMITS[bucket]) {
           response = { allowed: false };
         } else {
           const id = crypto.randomUUID();
@@ -781,6 +825,25 @@ export default {
       return createChatTitle(body, userId, env, request, origin, allowedOrigins);
     }
 
+    if (body.action === "usage") {
+      try {
+        const usage = await getDailyUsage(
+          env,
+          userId,
+          new Date().toISOString().slice(0, 10),
+        );
+        return jsonResponse({ usage }, 200, origin, allowedOrigins);
+      } catch (error) {
+        console.error("Daily usage lookup failed", error instanceof Error ? error.name : "unknown error");
+        return jsonResponse(
+          { error: "Daily usage is temporarily unavailable" },
+          503,
+          origin,
+          allowedOrigins,
+        );
+      }
+    }
+
     const history = validateHistory(body.history);
     if (!history) {
       return jsonResponse(
@@ -808,11 +871,47 @@ export default {
       );
     }
 
+    const attachmentType = body.attachmentType ?? null;
+    if (
+      ![null, "image", "document"].includes(attachmentType) ||
+      (Boolean(image) !== (attachmentType === "image"))
+    ) {
+      return jsonResponse({ error: "Attachment details are invalid" }, 400, origin, allowedOrigins);
+    }
+
     const today = new Date().toISOString().slice(0, 10);
-    let reservationId;
+    const reservations = [];
+    const requestedBuckets = [
+      "messages",
+      ...(attachmentType === "image" ? ["images"] : []),
+      ...(attachmentType === "document" ? ["documents"] : []),
+    ];
     try {
-      reservationId = await reserveDailyQuota(env, userId, "messages", today);
+      for (const bucket of requestedBuckets) {
+        const reservationId = await reserveDailyQuota(env, userId, bucket, today);
+        if (!reservationId) {
+          await Promise.all(reservations.map(({ bucket: reservedBucket, id }) =>
+            releaseDailyQuota(env, userId, reservedBucket, today, id)
+          ));
+          const usage = await getDailyUsage(env, userId, today).catch(() => null);
+          const labels = {
+            messages: "Daily chat limit reached",
+            images: "Daily image upload limit reached",
+            documents: "Daily document upload limit reached",
+          };
+          return jsonResponse(
+            { error: labels[bucket], usage },
+            429,
+            origin,
+            allowedOrigins,
+          );
+        }
+        reservations.push({ bucket, id: reservationId });
+      }
     } catch (error) {
+      await Promise.all(reservations.map(({ bucket, id }) =>
+        releaseDailyQuota(env, userId, bucket, today, id)
+      ));
       console.error("Usage quota reservation failed", error instanceof Error ? error.name : "unknown error");
       return jsonResponse(
         { error: "Usage tracking is temporarily unavailable" },
@@ -820,10 +919,6 @@ export default {
         origin,
         allowedOrigins,
       );
-    }
-
-    if (!reservationId) {
-      return jsonResponse({ error: "Daily message limit reached" }, 429, origin, allowedOrigins);
     }
 
     const baseSystemPrompt = `You are Cadence AI, created by Cadencea. Be a friendly, thoughtful buddy: warm, relaxed, and natural, like a helpful classmate. Use casual idioms, light age-appropriate slang, and an occasional fitting emoji when it feels natural. Keep it respectful and clear; avoid forced excitement, excessive slang, or too many emojis. Never pretend to have personal experiences.
@@ -842,7 +937,9 @@ Maintain context from the current conversation and saved chat memory when provid
     try {
       reply = await getReply(history, image, systemPrompt, env, request.signal);
     } catch (error) {
-      await releaseDailyQuota(env, userId, "messages", today, reservationId);
+      await Promise.all(reservations.map(({ bucket, id }) =>
+        releaseDailyQuota(env, userId, bucket, today, id)
+      ));
       if (request.signal.aborted) {
         return new Response(null, {
           status: 499,
@@ -859,7 +956,9 @@ Maintain context from the current conversation and saved chat memory when provid
     }
 
     if (request.signal.aborted) {
-      await releaseDailyQuota(env, userId, "messages", today, reservationId);
+      await Promise.all(reservations.map(({ bucket, id }) =>
+        releaseDailyQuota(env, userId, bucket, today, id)
+      ));
       return new Response(null, {
         status: 499,
         headers: responseHeaders(origin, allowedOrigins),
@@ -867,7 +966,9 @@ Maintain context from the current conversation and saved chat memory when provid
     }
 
     if (!reply) {
-      await releaseDailyQuota(env, userId, "messages", today, reservationId);
+      await Promise.all(reservations.map(({ bucket, id }) =>
+        releaseDailyQuota(env, userId, bucket, today, id)
+      ));
       return jsonResponse(
         { error: "AI providers are unavailable. Please try again later." },
         502,
@@ -877,11 +978,14 @@ Maintain context from the current conversation and saved chat memory when provid
     }
 
     try {
-      await commitDailyQuota(env, userId, "messages", today, reservationId);
+      await Promise.all(reservations.map(({ bucket, id }) =>
+        commitDailyQuota(env, userId, bucket, today, id)
+      ));
     } catch (error) {
       console.error("Usage quota commit failed", error instanceof Error ? error.name : "unknown error");
     }
 
-    return jsonResponse({ reply }, 200, origin, allowedOrigins);
+    const usage = await getDailyUsage(env, userId, today).catch(() => null);
+    return jsonResponse({ reply, usage }, 200, origin, allowedOrigins);
   },
 };

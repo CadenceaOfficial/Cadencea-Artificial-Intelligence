@@ -59,14 +59,6 @@ const greetings = [
     "Ready to innovate?"
 ];
 
-const greeting = document.getElementById("greeting");
-
-if (greeting) {
-    greeting.innerText =
-        greetings[Math.floor(Math.random() * greetings.length)];
-}
-
-
 // =======================================
 // HTML ELEMENTS
 // =======================================
@@ -84,6 +76,17 @@ const sidebarUserName = document.getElementById("sidebarUserName");
 const sidebarUserEmail = document.getElementById("sidebarUserEmail");
 const newChatButton = document.getElementById("newChatButton");
 const chatList = document.getElementById("chatList");
+const storageUsageBar = document.getElementById("storageUsageBar");
+const storageUsageProgress = document.querySelector(".sidebar-storage-bar");
+const storageTotalLabel = document.getElementById("storageTotalLabel");
+const storageUsedLabel = document.getElementById("storageUsedLabel");
+const storageLeftLabel = document.getElementById("storageLeftLabel");
+const storageUsageMessage = document.getElementById("storageUsageMessage");
+const chatDailyUsage = document.getElementById("chatDailyUsage");
+const imageDailyUsage = document.getElementById("imageDailyUsage");
+const documentDailyUsage = document.getElementById("documentDailyUsage");
+const imageUploadUsageStatus = document.getElementById("imageUploadUsageStatus");
+const documentUploadUsageStatus = document.getElementById("documentUploadUsageStatus");
 const selectChatsButton = document.getElementById("selectChatsButton");
 const chatSelectionToolbar = document.getElementById("chatSelectionToolbar");
 const selectAllChatsCheckbox = document.getElementById("selectAllChats");
@@ -124,6 +127,8 @@ const documentUpload = document.getElementById("documentUpload");
 let currentUserId = null;
 let currentUserName = "You";
 let selectedImage = null;
+let selectedDocument = null;
+let dailyUsage = null;
 let chatAutoScrollFrame = null;
 let pauseChatAutoScroll = false;
 let reportResponseText = "";
@@ -141,6 +146,8 @@ let isDeletingChats = false;
 const selectedChatIds = new Set();
 const MAX_PROMPT_LENGTH = 12_000;
 const MAX_CHAT_MEMORY_CHARS = 16_000;
+const CHAT_STORAGE_LIMIT_BYTES = 10 * 1024 * 1024;
+const DAILY_USAGE_LIMITS = Object.freeze({ messages: 2, images: 2, documents: 2 });
 const LEGACY_CHAT_ID = "legacy";
 const CHAT_MESSAGE_MARKER = "--message--";
 const CHAT_TAB_STATE_KEY = "cadencea.active-chat-tab.v1";
@@ -151,6 +158,134 @@ const pageNavigationType = window.performance?.getEntriesByType?.("navigation")?
 const SIDEBAR_CORNER_KEY = "cadencea.sidebar-mobile-corner.v1";
 const MOBILE_TABLET_MEDIA_QUERY = "(max-width: 1024px), (hover: none) and (pointer: coarse)";
 const SIDEBAR_SIDES = new Set(["left", "right"]);
+
+function formatBytes(value) {
+    if (value < 1) return "0 B";
+    if (value < 1024) return value + " B";
+    if (value < 1024 * 1024) return (value / 1024).toFixed(1) + " KB";
+    return (value / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function calculateStoredChatBytes() {
+    const encoder = new TextEncoder();
+    let byteCount = 0;
+    messagesByChatId.forEach(messages => {
+        messages.forEach(message => {
+            byteCount += encoder.encode(message.text || "").byteLength;
+            if (message.chatTitle) byteCount += encoder.encode(message.chatTitle).byteLength;
+        });
+    });
+    return byteCount;
+}
+
+function updateStorageUsageMeter() {
+    const usedBytes = calculateStoredChatBytes();
+    const remainingBytes = Math.max(0, CHAT_STORAGE_LIMIT_BYTES - usedBytes);
+    const percent = Math.min(100, (usedBytes / CHAT_STORAGE_LIMIT_BYTES) * 100);
+
+    if (storageUsageBar) storageUsageBar.style.width = percent + "%";
+    if (storageUsageProgress) storageUsageProgress.setAttribute("aria-valuenow", String(Math.round(percent)));
+    if (storageTotalLabel) storageTotalLabel.textContent = formatBytes(CHAT_STORAGE_LIMIT_BYTES) + " total";
+    if (storageUsedLabel) storageUsedLabel.textContent = formatBytes(usedBytes) + " used";
+    if (storageLeftLabel) storageLeftLabel.textContent = formatBytes(remainingBytes) + " left";
+    if (storageUsageMessage) {
+        storageUsageMessage.textContent = usedBytes >= CHAT_STORAGE_LIMIT_BYTES
+            ? "Storage is full. New chat messages won’t be saved."
+            : "Estimated text storage. Uploaded images are temporary.";
+    }
+}
+
+function applyDailyUsage(result) {
+    if (!result?.usage || typeof result.usage !== "object") return;
+    dailyUsage = {
+        usage: result.usage,
+        limits: result.limits || DAILY_USAGE_LIMITS,
+        day: result.day || null
+    };
+    renderDailyUsage();
+}
+
+function renderDailyUsage() {
+    const usage = dailyUsage?.usage;
+    const limits = dailyUsage?.limits || DAILY_USAGE_LIMITS;
+    const count = key => Number.isSafeInteger(usage?.[key]) ? usage[key] : null;
+    const formatCount = (key, label) => {
+        const used = count(key);
+        return used === null ? label + " —/" + limits[key] : label + " " + used + "/" + limits[key];
+    };
+
+    if (chatDailyUsage) {
+        const used = count("messages");
+        chatDailyUsage.textContent = used !== null && used >= limits.messages
+            ? "Chat limit reached"
+            : formatCount("messages", "Chat replies");
+    }
+    if (imageDailyUsage) {
+        const used = count("images");
+        imageDailyUsage.textContent = count("images") !== null && count("images") >= limits.images
+            ? "Images limit reached"
+            : formatCount("images", "Images");
+    }
+    if (documentDailyUsage) {
+        documentDailyUsage.textContent = count("documents") !== null && count("documents") >= limits.documents
+            ? "Documents limit reached"
+            : formatCount("documents", "Documents");
+    }
+
+    const updateUploadStatus = (element, key, label) => {
+        if (!element) return;
+        const used = count(key);
+        element.textContent = used !== null && used >= limits[key]
+            ? "Daily " + label + " limit reached. Try again tomorrow."
+            : used === null
+                ? "Sign in to check the " + label + " limit."
+                : label + ": " + used + "/" + limits[key] + " used today.";
+    };
+    updateUploadStatus(imageUploadUsageStatus, "images", "image upload");
+    updateUploadStatus(documentUploadUsageStatus, "documents", "document upload");
+
+    const imagesOverLimit = count("images") !== null && count("images") >= limits.images;
+    const documentsOverLimit = count("documents") !== null && count("documents") >= limits.documents;
+    if (pickImage) pickImage.disabled = imagesOverLimit;
+    if (pickCamera) pickCamera.disabled = imagesOverLimit;
+    if (pickDocument) pickDocument.disabled = documentsOverLimit;
+    if (send) {
+        const chatsOverLimit = count("messages") !== null && count("messages") >= limits.messages;
+        send.disabled = isSending || chatsOverLimit;
+        send.title = chatsOverLimit ? "Daily chat limit reached. Try again tomorrow." : "Send message";
+    }
+}
+
+async function refreshDailyUsage() {
+    let token;
+    try {
+        token = await auth.currentUser?.getIdToken();
+    } catch (error) {
+        console.warn("Daily usage status could not be loaded.");
+        return;
+    }
+    if (!token) {
+        dailyUsage = null;
+        renderDailyUsage();
+        return;
+    }
+
+    try {
+        const response = await fetch(BACKEND_URL, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token
+            },
+            body: JSON.stringify({ action: "usage" })
+        });
+        if (!response.ok) throw new Error("Daily usage could not be loaded.");
+        const data = await response.json();
+        applyDailyUsage(data.usage);
+    } catch (error) {
+        console.warn("Daily usage status could not be loaded.");
+    }
+}
 
 function readStoredChatTabState(storageName, key) {
     try {
@@ -940,6 +1075,7 @@ function refreshChatSessions() {
             };
         })
         .sort((left, right) => right.updatedAt - left.updatedAt);
+    updateStorageUsageMeter();
 }
 
 function getRenderableChatSessions() {
@@ -1161,7 +1297,7 @@ function openChat(chatId) {
         emptyState.className = "empty-chat-state";
 
         const heading = document.createElement("strong");
-        heading.textContent = `Ready to Give a Kick Start, ${currentUserName}?`;
+        heading.textContent = greetings[Math.floor(Math.random() * greetings.length)];
         emptyState.appendChild(heading);
 
         chat.appendChild(emptyState);
@@ -1311,6 +1447,16 @@ function chatMemoryFor(chatId, currentPrompt = "") {
 
 async function saveMessage(text, sender, chatId = activeChatId) {
     if (!currentUserId || !text || !chatId) return null;
+
+    const currentStorageBytes = calculateStoredChatBytes();
+    const incomingBytes = new TextEncoder().encode(text).byteLength;
+    if (currentStorageBytes + incomingBytes > CHAT_STORAGE_LIMIT_BYTES) {
+        updateStorageUsageMeter();
+        if (storageUsageMessage) {
+            storageUsageMessage.textContent = "Storage limit reached. Delete chats to save new messages.";
+        }
+        return null;
+    }
 
     try {
         const messageId = `${chatId}${CHAT_MESSAGE_MARKER}${crypto.randomUUID()}`;
@@ -1478,6 +1624,7 @@ if (googleLogin) {
             }
 
             await ensureChatHistoryLoaded(user.uid);
+            await refreshDailyUsage();
             if (auth.currentUser?.uid === user.uid && welcome) {
                 welcome.style.display = "none";
             }
@@ -1520,6 +1667,9 @@ onAuthStateChanged(auth, async (user) => {
         selectedChatIds.clear();
         chatSessions = [];
         messagesByChatId.clear();
+        dailyUsage = null;
+        updateStorageUsageMeter();
+        renderDailyUsage();
 
         if (chat) chat.replaceChildren();
         updateSidebarAccount(null);
@@ -1546,11 +1696,16 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     await ensureChatHistoryLoaded(user.uid);
+    await refreshDailyUsage();
 
     if (auth.currentUser?.uid === user.uid && welcome) {
         welcome.style.display = "none";
     }
 
+});
+
+window.addEventListener("focus", () => {
+    if (auth.currentUser) refreshDailyUsage();
 });
 
 if (sidebarToggle) {
@@ -1618,7 +1773,7 @@ document.addEventListener("click", event => {
 // AI REPLY
 // =======================================
 
-async function aiReply(text, image, savedMessageId, signal, chatId) {
+async function aiReply(text, image, savedMessageId, signal, chatId, attachmentType = null) {
 
     if (signal.aborted) {
         addMessage("Response stopped.", "ai");
@@ -1724,6 +1879,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId) {
                     memory: conversationMemory,
 
                     image: image || null,
+                    attachmentType,
 
                     // Keep compatibility with the currently deployed Worker.
                     // The updated Worker ignores this and derives the UID from the token.
@@ -1762,6 +1918,8 @@ async function aiReply(text, image, savedMessageId, signal, chatId) {
             );
 
         }
+
+        applyDailyUsage(data.usage);
 
         if (!response.ok) {
 
@@ -1878,8 +2036,10 @@ async function aiReply(text, image, savedMessageId, signal, chatId) {
 
         console.error("AI Communication Error:", error);
 
+        const isDailyLimit = /Daily (chat|image upload|document upload) limit reached/i.test(error.message);
         addMessage(
-            `Sorry, I couldn't connect to my AI brain.\n\nError: ${error.message}`,
+            isDailyLimit ? error.message + ". Try again tomorrow." :
+                "Sorry, I couldn't connect to my AI brain.\n\nError: " + error.message,
             "ai"
         );
 
@@ -1968,8 +2128,27 @@ async function sendMessage({ animateFromComposer = false } = {}) {
         : null;
 
     const imageToSend = selectedImage;
+    const documentToSend = selectedDocument;
+    const attachmentType = imageToSend ? "image" : documentToSend ? "document" : null;
 
     if (!text && !imageToSend) return;
+
+    const usedMessages = dailyUsage?.usage?.messages;
+    const messageLimit = dailyUsage?.limits?.messages || DAILY_USAGE_LIMITS.messages;
+    if (Number.isSafeInteger(usedMessages) && usedMessages >= messageLimit) {
+        addMessage("Daily chat limit reached. Try again tomorrow.", "ai");
+        return;
+    }
+
+    const storageMessage = text || "[Image]";
+    if (calculateStoredChatBytes() + new TextEncoder().encode(storageMessage).byteLength > CHAT_STORAGE_LIMIT_BYTES) {
+        updateStorageUsageMeter();
+        if (storageUsageMessage) {
+            storageUsageMessage.textContent = "Storage limit reached. Delete chats to save new messages.";
+        }
+        addMessage("Your chat storage is full. Delete an older chat to make room, then try again.", "ai");
+        return;
+    }
 
     if (text.length > MAX_PROMPT_LENGTH) {
         addMessage("Messages are limited to 12,000 characters.", "ai");
@@ -2042,6 +2221,7 @@ async function sendMessage({ animateFromComposer = false } = {}) {
 
         scrollChatToLatest();
         selectedImage = null;
+        selectedDocument = null;
         clearAttachmentPreview();
         if (imageUpload) imageUpload.value = "";
         if (cameraUpload) cameraUpload.value = "";
@@ -2075,7 +2255,8 @@ async function sendMessage({ animateFromComposer = false } = {}) {
             imageToSend,
             savedMessageId,
             requestController.signal,
-            requestChatId
+            requestChatId,
+            attachmentType
         );
 
     } catch (error) {
@@ -2103,6 +2284,7 @@ async function sendMessage({ animateFromComposer = false } = {}) {
         }
 
         renderChatList();
+        renderDailyUsage();
 
     }
 
@@ -2228,11 +2410,67 @@ if (pickDocument && documentUpload) {
 // =======================================
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+const MAX_DOCUMENT_TEXT_CHARS = 9_000;
+const MAX_PDF_PAGES = 30;
+const PDFJS_MODULE_URL = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.min.mjs";
+const PDFJS_WORKER_URL = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs";
 const allowedImageTypes = new Set([
     "image/jpeg",
     "image/png",
     "image/webp"
 ]);
+let pdfjsLibraryPromise = null;
+
+async function getPdfJsLibrary() {
+    if (!pdfjsLibraryPromise) {
+        pdfjsLibraryPromise = import(PDFJS_MODULE_URL).then(pdfjs => {
+            pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+            return pdfjs;
+        }).catch(error => {
+            pdfjsLibraryPromise = null;
+            throw error;
+        });
+    }
+    return pdfjsLibraryPromise;
+}
+
+async function extractPdfText(file) {
+    const pdfjs = await getPdfJsLibrary();
+    const loadingTask = pdfjs.getDocument({
+        data: new Uint8Array(await file.arrayBuffer()),
+        isEvalSupported: false
+    });
+
+    try {
+        const pdf = await loadingTask.promise;
+        if (pdf.numPages > MAX_PDF_PAGES) {
+            throw new Error("PDFs can have up to " + MAX_PDF_PAGES + " pages.");
+        }
+
+        const pages = [];
+        let totalCharacters = 0;
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+            const page = await pdf.getPage(pageNumber);
+            const content = await page.getTextContent();
+            const pageText = content.items
+                .map(item => typeof item.str === "string" ? item.str : "")
+                .join(" ")
+                .replace(/\s+/g, " ")
+                .trim();
+            totalCharacters += pageText.length;
+            if (totalCharacters > MAX_DOCUMENT_TEXT_CHARS) {
+                throw new Error("Extracted document text must be "
+                    + MAX_DOCUMENT_TEXT_CHARS + " characters or fewer.");
+            }
+            if (pageText) pages.push(pageText);
+        }
+
+        return pages.join("\n\n");
+    } finally {
+        await loadingTask.destroy();
+    }
+}
 
 function clearAttachmentPreview() {
     imagePreview?.replaceChildren();
@@ -2248,7 +2486,7 @@ function showDocumentPreview(fileName) {
 
     const icon = document.createElement("span");
     icon.className = "document-preview-icon";
-    icon.textContent = "TXT";
+    icon.textContent = fileName.toLowerCase().endsWith(".pdf") ? "PDF" : "TXT";
 
     const name = document.createElement("span");
     name.className = "document-preview-name";
@@ -2266,8 +2504,20 @@ function handleImageSelection(event) {
 
     if (!file) return;
 
+    if (selectedDocument) {
+        alert("Send or remove the selected document before attaching an image.");
+        imageInput.value = "";
+        return;
+    }
+
+    const usedImages = dailyUsage?.usage?.images;
+    if (Number.isSafeInteger(usedImages) && usedImages >= (dailyUsage?.limits?.images || DAILY_USAGE_LIMITS.images)) {
+        renderDailyUsage();
+        return;
+    }
+
     selectedImage = null;
-    imagePreview?.querySelectorAll(".preview-image").forEach(preview => preview.remove());
+    imagePreview?.replaceChildren();
     if (imagePreview && imagePreview.childElementCount === 0) {
         imagePreview.style.display = "none";
     }
@@ -2304,6 +2554,10 @@ function handleImageSelection(event) {
         preview.alt = "Image attachment preview";
 
         imagePreview.appendChild(preview);
+        const note = document.createElement("p");
+        note.className = "image-memory-note";
+        note.textContent = "Images aren’t saved to chat memory and won’t return after a refresh.";
+        imagePreview.appendChild(note);
         imagePreview.style.display = "flex";
     };
 
@@ -2325,28 +2579,53 @@ if (documentUpload) {
         const file = documentInput.files?.[0];
         if (!file) return;
 
-        if (!file.name.toLowerCase().endsWith(".txt")) {
-            alert("Only plain text (.txt) documents are supported right now.");
+        if (selectedImage) {
+            alert("Send or remove the selected image before attaching a document.");
+            documentInput.value = "";
+            return;
+        }
+
+        const usedDocuments = dailyUsage?.usage?.documents;
+        if (Number.isSafeInteger(usedDocuments)
+            && usedDocuments >= (dailyUsage?.limits?.documents || DAILY_USAGE_LIMITS.documents)) {
+            renderDailyUsage();
+            documentInput.value = "";
+            return;
+        }
+
+        const isPdf = file.type.toLowerCase() === "application/pdf"
+            || file.name.toLowerCase().endsWith(".pdf");
+        const isText = file.type.toLowerCase() === "text/plain"
+            || file.name.toLowerCase().endsWith(".txt");
+        if (!isPdf && !isText) {
+            alert("Choose a PDF or plain text (.txt) document.");
+            documentInput.value = "";
+            return;
+        }
+        if (file.size > MAX_DOCUMENT_BYTES) {
+            alert("Documents must be 10 MB or smaller.");
             documentInput.value = "";
             return;
         }
 
         try {
-            const fileText = await file.text();
-            if (!fileText.trim() || fileText.length > 9_000) {
-                alert("Choose a non-empty text file with 9,000 characters or fewer.");
+            const fileText = isPdf ? await extractPdfText(file) : await file.text();
+            if (!fileText.trim() || fileText.length > MAX_DOCUMENT_TEXT_CHARS) {
+                alert("Choose a document with selectable text and no more than "
+                    + MAX_DOCUMENT_TEXT_CHARS + " extracted characters.");
                 return;
             }
 
-            const attachment = `Text from ${file.name}:\n\n${fileText}`;
+            const attachment = "Text from " + file.name + ":\n\n" + fileText;
             input.value = input.value.trim()
-                ? `${input.value.trim()}\n\n${attachment}`
+                ? input.value.trim() + "\n\n" + attachment
                 : attachment;
+            selectedDocument = { name: file.name };
             showDocumentPreview(file.name);
             focusComposerIfDesktop();
         } catch (error) {
             console.error("Document Read Error:", error);
-            alert("That text file could not be read.");
+            alert(error.message || "That document could not be read.");
         } finally {
             documentInput.value = "";
         }

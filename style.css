@@ -1519,6 +1519,14 @@ body:not(.dark) #stopResponse:hover:not(:disabled) {
     white-space: nowrap;
 }
 
+.image-memory-note {
+    width: min(225px, calc(100vw - 130px));
+    margin: 0;
+    color: var(--text-light);
+    font-size: 10px;
+    line-height: 1.4;
+}
+
 
 /* ==========================================
    TYPING INDICATOR
@@ -2734,6 +2742,76 @@ body:not(.dark) textarea {
     text-transform: uppercase;
 }
 
+.sidebar-usage {
+    flex: 0 0 auto;
+    margin: 0 2px 14px;
+    padding: 10px 10px 9px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+}
+
+.sidebar-usage-heading,
+.sidebar-storage-labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sidebar-usage-heading strong {
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.sidebar-usage-heading > span,
+.sidebar-storage-labels {
+    color: var(--text-light);
+    font-size: 9px;
+}
+
+.sidebar-storage-bar {
+    height: 6px;
+    overflow: hidden;
+    margin: 8px 0 5px;
+    border-radius: 999px;
+    background: var(--surface-3);
+}
+
+.sidebar-storage-bar > span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #ff7900, #ffb35e);
+    transition: width .25s ease;
+}
+
+.sidebar-usage-note {
+    margin: 6px 0 0;
+    color: var(--text-light);
+    font-size: 9px;
+    line-height: 1.4;
+}
+
+.sidebar-daily-usage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.sidebar-daily-usage span {
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text-light);
+    font-size: 9px;
+    line-height: 1.2;
+}
+
 .chat-list-heading-row {
     min-height: 25px;
     display: flex;
@@ -2815,6 +2893,24 @@ body:not(.dark) textarea {
 
 .chat-delete-selected:disabled {
     opacity: .48;
+    cursor: not-allowed;
+}
+
+.attachment-usage-status {
+    min-width: 185px;
+    max-width: 210px;
+    padding: 5px 3px 2px;
+    color: var(--text-light);
+    font-size: 9px;
+    line-height: 1.35;
+}
+
+.attachment-usage-status span {
+    display: block;
+}
+
+.attach-menu button:disabled {
+    opacity: .4;
     cursor: not-allowed;
 }
 
