@@ -52,10 +52,7 @@ const CHAT_TASK_ROUTES = Object.freeze({
     ["Groq", "llama-3.1-8b-instant"],
   ],
 });
-const IMAGE_GENERATION_MODELS = Object.freeze([
-  "gemini-3.1-flash-image",
-  "gemini-3-pro-image",
-]);
+const FLUX_IMAGE_ENDPOINT = "https://queue.fal.run/fal-ai/flux/schnell";
 const TASK_KEYS = new Set(["auto", ...Object.keys(CHAT_TASK_ROUTES), "image", "transcribe-fast", "transcribe-accurate"]);
 
 let signingKeysCache = null;
@@ -299,7 +296,10 @@ async function postJson(url, init, providerName, requestSignal, onHttpFailure = 
     let providerStatus = "";
     try {
       const errorBody = JSON.parse(await readBodyWithinLimit(response, 16 * 1024));
-      const status = errorBody?.error?.status || errorBody?.error?.code;
+      const status = errorBody?.error?.status
+        || errorBody?.error?.code
+        || errorBody?.error_type
+        || errorBody?.type;
       if (typeof status === "string" || Number.isFinite(status)) providerStatus = String(status);
     } catch {
       await response.body?.cancel();
@@ -526,85 +526,247 @@ async function transcribeAudio(body, env, requestSignal) {
   }
 }
 
+async function readBinaryBodyWithinLimit(response, maxBytes) {
+  if (!response.body) return new Uint8Array();
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let byteLength = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      byteLength += value.byteLength;
+      if (byteLength > maxBytes) {
+        await reader.cancel();
+        throw new RangeError("Image response is too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function normalizeFalImage(image, requestSignal) {
+  const imageValue = typeof image?.url === "string" ? image.url : image?.data_uri;
+  if (typeof imageValue !== "string") return null;
+
+  const dataUriMatch = imageValue.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
+  if (dataUriMatch) {
+    return imageValue.length <= MAX_IMAGE_DATA_URI_CHARS ? imageValue : null;
+  }
+
+  let imageUrl;
+  try {
+    imageUrl = new URL(imageValue);
+  } catch {
+    return null;
+  }
+  if (
+    imageUrl.protocol !== "https:" ||
+    !(imageUrl.hostname === "fal.media" || imageUrl.hostname.endsWith(".fal.media"))
+  ) {
+    return null;
+  }
+
+  const timeoutSignal = AbortSignal.timeout(IMAGE_PROVIDER_TIMEOUT_MS);
+  const signal = requestSignal
+    ? AbortSignal.any([requestSignal, timeoutSignal])
+    : timeoutSignal;
+  const response = await fetch(imageUrl, { signal });
+  if (!response.ok) {
+    await response.body?.cancel();
+    return null;
+  }
+
+  const mimeType = (response.headers.get("Content-Type") || "").split(";", 1)[0].trim().toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+    await response.body?.cancel();
+    return null;
+  }
+
+  const bytes = await readBinaryBodyWithinLimit(response, MAX_PROVIDER_RESPONSE_BYTES);
+  if (!bytes.length) return null;
+  const dataUri = `data:${mimeType};base64,${bytesToBase64(bytes)}`;
+  return dataUri.length <= MAX_IMAGE_DATA_URI_CHARS ? dataUri : null;
+}
+
+function falQueueUrl(value) {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      url.hostname !== "queue.fal.run" ||
+      !url.pathname.startsWith("/fal-ai/flux/schnell/requests/")
+    ) {
+      return null;
+    }
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+async function cancelFalQueueRequest(cancelUrl, apiKey) {
+  if (!cancelUrl) return;
+  try {
+    await fetch(cancelUrl, {
+      method: "PUT",
+      headers: { Authorization: `Key ${apiKey}` },
+      signal: AbortSignal.timeout(3_000),
+    });
+  } catch {
+    // The image request has already been stopped locally; cancellation is best-effort.
+  }
+}
+
 async function generateImage(prompt, env, requestSignal) {
-  if (!env.GEMINI_API_KEY) return { failureCode: "NOT_CONFIGURED" };
+  if (!env.FLUX_API_KEY) return { failureCode: "NOT_CONFIGURED" };
 
   const failures = [];
+  let cancelUrl = null;
+  const operationTimeoutSignal = AbortSignal.timeout(IMAGE_PROVIDER_TIMEOUT_MS);
+  const operationSignal = requestSignal
+    ? AbortSignal.any([requestSignal, operationTimeoutSignal])
+    : operationTimeoutSignal;
+  try {
+    if (operationSignal.aborted) throw operationSignal.reason;
+    const payload = await postJson(
+      FLUX_IMAGE_ENDPOINT,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Key ${env.FLUX_API_KEY}`,
+          "Content-Type": "application/json",
+          "X-Fal-Store-IO": "0",
+          "X-Fal-Object-Lifecycle-Preference": JSON.stringify({ expiration_duration_seconds: 3600 }),
+          "X-Fal-Request-Start-Timeout": "45",
+        },
+        body: JSON.stringify({
+          prompt,
+          num_inference_steps: 4,
+          num_images: 1,
+          enable_safety_checker: true,
+          output_format: "jpeg",
+          sync_mode: true,
+        }),
+      },
+      "fal.ai FLUX image generation",
+      operationSignal,
+      (status, providerStatus) => {
+        failures.push({ status, providerStatus });
+      },
+      IMAGE_PROVIDER_TIMEOUT_MS,
+    );
 
-  for (const model of IMAGE_GENERATION_MODELS) {
-    try {
-      if (requestSignal?.aborted) throw requestSignal.reason;
-      const payload = await postJson(
-        "https://generativelanguage.googleapis.com/v1beta/interactions",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": env.GEMINI_API_KEY,
-          },
-          body: JSON.stringify({
-            model,
-            input: `Generate an image from this description. Return an image, not a text-only description.\n\n${prompt}`,
-            response_format: {
-              type: "image",
-              aspect_ratio: "1:1",
-              image_size: "1K",
-            },
-          }),
-        },
-        "Gemini image generation",
-        requestSignal,
-        (status, providerStatus) => {
-          failures.push({ status, providerStatus });
-          console.warn(`Image generation request failed with HTTP ${status}${providerStatus ? ` (${providerStatus})` : ""}`);
-        },
-        IMAGE_PROVIDER_TIMEOUT_MS,
-      );
-      const outputParts = (payload?.steps || [])
-        .filter((step) => step?.type === "model_output")
-        .flatMap((step) => Array.isArray(step.content) ? step.content : []);
-      const imagePart = outputParts.find((part) =>
-        part?.type === "image" && typeof part.data === "string"
-      ) || (typeof payload?.output_image?.data === "string" ? payload.output_image : null);
-      if (imagePart) {
-        const mimeType = imagePart.mime_type || "image/png";
-        return {
-          image: `data:${mimeType};base64,${imagePart.data}`,
-          text: outputParts
-            .filter((part) => part?.type === "text")
-            .map((part) => typeof part.text === "string" ? part.text : "")
-            .join(" ")
-            .trim(),
-        };
-      }
-      const finishReason = payload?.status || "no_image_output";
-      failures.push({ finishReason });
-      console.warn(`Image generation returned no image output (finish reason: ${finishReason})`);
-    } catch (error) {
-      if (requestSignal?.aborted) throw error;
-      failures.push({ errorName: error instanceof Error ? error.name : "unknown" });
-      console.error("Gemini image generation failed", error instanceof Error ? error.name : "unknown error");
+    const statusUrl = falQueueUrl(payload?.status_url);
+    const responseUrl = falQueueUrl(payload?.response_url);
+    cancelUrl = falQueueUrl(payload?.cancel_url);
+    if (!payload || !statusUrl || !responseUrl) {
+      failures.push({ providerStatus: "INVALID_QUEUE_RESPONSE" });
+      throw new Error("fal.ai returned an invalid queue response");
     }
+
+    let status = payload;
+    const deadline = Date.now() + IMAGE_PROVIDER_TIMEOUT_MS;
+    while (status.status !== "COMPLETED") {
+      if (requestSignal?.aborted) {
+        throw operationSignal.reason;
+      }
+
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        throw new DOMException("Image generation timed out", "TimeoutError");
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, Math.min(750, remainingMs)));
+      if (operationSignal.aborted) throw operationSignal.reason;
+
+      const nextStatus = await postJson(
+        statusUrl,
+        {
+          method: "GET",
+          headers: { Authorization: `Key ${env.FLUX_API_KEY}` },
+        },
+        "fal.ai FLUX queue status",
+        operationSignal,
+        (httpStatus, providerStatus) => failures.push({ status: httpStatus, providerStatus }),
+        Math.max(1, Math.min(IMAGE_PROVIDER_TIMEOUT_MS, deadline - Date.now())),
+      );
+      if (!nextStatus) {
+        failures.push({ providerStatus: "QUEUE_STATUS_FAILED" });
+        await cancelFalQueueRequest(cancelUrl, env.FLUX_API_KEY);
+        break;
+      }
+      status = nextStatus;
+    }
+
+    if (operationSignal.aborted) throw operationSignal.reason;
+    if (status.status === "COMPLETED" && (status.error || status.error_type)) {
+      failures.push({ providerStatus: status.error_type || status.error });
+    }
+
+    const result = status.status === "COMPLETED" && !status.error && !status.error_type
+      ? await postJson(
+        responseUrl,
+        {
+          method: "GET",
+          headers: { Authorization: `Key ${env.FLUX_API_KEY}` },
+        },
+        "fal.ai FLUX result",
+        operationSignal,
+        (httpStatus, providerStatus) => failures.push({ status: httpStatus, providerStatus }),
+        IMAGE_PROVIDER_TIMEOUT_MS,
+      )
+      : null;
+    const image = await normalizeFalImage(result?.images?.[0], operationSignal);
+    if (image) return { image };
+    failures.push({ providerStatus: "NO_IMAGE_OUTPUT" });
+    console.warn("fal.ai FLUX returned no usable image output");
+  } catch (error) {
+    if (cancelUrl) {
+      await cancelFalQueueRequest(cancelUrl, env.FLUX_API_KEY);
+    }
+    if (requestSignal?.aborted) throw error;
+    failures.push({ errorName: error instanceof Error ? error.name : "unknown" });
+    console.error("fal.ai FLUX image generation failed", error instanceof Error ? error.name : "unknown error");
   }
 
   const statuses = failures.map((failure) => `${failure.status || ""} ${failure.providerStatus || ""}`.toUpperCase());
   let failureCode = "UNAVAILABLE";
-  if (statuses.some((value) => /401|403|PERMISSION_DENIED|UNAUTHENTICATED|API_KEY_INVALID/.test(value))) {
+  if (statuses.some((value) => /401|403|UNAUTHENTICATED|UNAUTHORIZED|PERMISSION|AUTHENTICATION/.test(value))) {
     failureCode = "ACCESS";
-  } else if (statuses.some((value) => /429.*TOO_MANY_REQUESTS|TOO_MANY_REQUESTS.*429/.test(value))) {
-    failureCode = "RATE_LIMITED";
-  } else if (statuses.some((value) => /429|RESOURCE_EXHAUSTED|QUOTA/.test(value))) {
+  } else if (statuses.some((value) => /402|INSUFFICIENT_CREDITS|PAYMENT_REQUIRED|QUOTA|CREDIT/.test(value))) {
     failureCode = "QUOTA";
-  } else if (statuses.some((value) => /400|INVALID_ARGUMENT/.test(value))) {
+  } else if (statuses.some((value) => /429|RATE_LIMIT|CONCURRENT_REQUEST/.test(value))) {
+    failureCode = "RATE_LIMITED";
+  } else if (statuses.some((value) => /SAFETY|CONTENT_POLICY|PROHIBITED|NSFW/.test(value))) {
+    failureCode = "SAFETY_BLOCKED";
+  } else if (statuses.some((value) => /400|422|INVALID/.test(value))) {
     failureCode = "INVALID_REQUEST";
-  } else if (statuses.some((value) => /5\d\d|UNAVAILABLE|DEADLINE_EXCEEDED/.test(value))
+  } else if (statuses.some((value) => /5\d\d|TIMEOUT|UNAVAILABLE|OVERLOAD|SERVER_ERROR|CONNECTION_ERROR/.test(value))
     || failures.some((failure) => /TimeoutError|AbortError|TypeError/.test(failure.errorName || ""))) {
     failureCode = "OVERLOADED";
-  } else if (failures.some((failure) => /SAFETY|BLOCKLIST|PROHIBITED_CONTENT/.test(failure.finishReason || ""))) {
-    failureCode = "SAFETY_BLOCKED";
-  } else if (failures.length && failures.every((failure) => failure.status === 404 || failure.providerStatus === "NOT_FOUND")) {
-    failureCode = "UNAVAILABLE";
-  } else if (failures.some((failure) => failure.finishReason)) {
+  } else if (statuses.some((value) => /NO_IMAGE_OUTPUT/.test(value))) {
     failureCode = "NO_IMAGE";
   }
   return { failureCode };
@@ -612,15 +774,15 @@ async function generateImage(prompt, env, requestSignal) {
 
 function imageGenerationErrorMessage(failureCode) {
   const messages = {
-    NOT_CONFIGURED: "Image creation isn't set up right now. Please ask the app owner to check its image service settings.",
-    ACCESS: "The image service rejected its API access. The app owner needs to check that image generation is enabled for the key.",
-    RATE_LIMITED: "Google is rate-limiting image requests (HTTP 429). Wait a few minutes, then retry. If it continues, the project owner should check AI Studio's rate limits, image-generation quota, and any billing spend cap.",
-    QUOTA: "Google reports no image-generation quota for this API project. The project owner should check that the key belongs to a project with image-generation access and review its quota and billing limits.",
-    INVALID_REQUEST: "The image service couldn't use that prompt. Try describing the image more simply.",
-    OVERLOADED: "The image service is temporarily busy. Please try again in a little while.",
+    NOT_CONFIGURED: "Image generation isn't configured yet. Ask the app owner to add the FLUX_API_KEY secret to the Worker.",
+    ACCESS: "fal.ai rejected image access. Check that FLUX_API_KEY is valid and enabled for FLUX.1-schnell.",
+    RATE_LIMITED: "fal.ai is limiting image requests right now. Wait a little and try again.",
+    QUOTA: "The fal.ai account has reached its image usage or credit limit. Check its billing and usage settings.",
+    INVALID_REQUEST: "fal.ai couldn't use that prompt. Try a simpler image description.",
+    OVERLOADED: "Image generation is temporarily busy. Please try again in a little while.",
     SAFETY_BLOCKED: "The image request couldn't be completed. Try a different description.",
-    NO_IMAGE: "The image service returned no image. Please try a different description.",
-    UNAVAILABLE: "The image service is unavailable for this account right now. Please try again later.",
+    NO_IMAGE: "fal.ai returned no image. Please try a different description.",
+    UNAVAILABLE: "The fal.ai image service is unavailable right now. Please try again later.",
   };
   return messages[failureCode] || messages.UNAVAILABLE;
 }
