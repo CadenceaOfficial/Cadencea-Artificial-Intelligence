@@ -67,6 +67,11 @@ const welcome = document.getElementById("welcome");
 const chat = document.getElementById("chat");
 const input = document.getElementById("prompt");
 const send = document.getElementById("send");
+const taskMode = document.getElementById("taskMode");
+const taskSuggestionBanner = document.getElementById("taskSuggestionBanner");
+const taskSuggestionText = document.getElementById("taskSuggestionText");
+const acceptTaskSuggestion = document.getElementById("acceptTaskSuggestion");
+const dismissTaskSuggestion = document.getElementById("dismissTaskSuggestion");
 const stopResponseButton = document.getElementById("stopResponse");
 const sidebar = document.getElementById("sidebar");
 const sidebarToggle = document.getElementById("sidebarToggle");
@@ -94,6 +99,7 @@ const googleLogin = document.getElementById("googleLogin");
 const themeToggle = document.getElementById("themeToggle");
 
 const imageUpload = document.getElementById("imageUpload");
+const audioUpload = document.getElementById("audioUpload");
 const imagePreview = document.getElementById("imagePreview");
 const reportDialog = document.getElementById("reportDialog");
 const reportForm = document.getElementById("reportForm");
@@ -109,6 +115,7 @@ const attachMenu = document.getElementById("attachMenu");
 const pickImage = document.getElementById("pickImage");
 const pickCamera = document.getElementById("pickCamera");
 const pickDocument = document.getElementById("pickDocument");
+const pickAudio = document.getElementById("pickAudio");
 
 const cameraUpload = document.getElementById("cameraUpload");
 const documentUpload = document.getElementById("documentUpload");
@@ -122,6 +129,8 @@ let currentUserId = null;
 let currentUserName = "You";
 let selectedImage = null;
 let selectedDocument = null;
+let selectedAudio = null;
+let pendingTaskSuggestion = null;
 let dailyUsage = null;
 let dailyUsageUserId = null;
 let chatAutoScrollFrame = null;
@@ -1778,7 +1787,7 @@ document.addEventListener("click", event => {
 // AI REPLY
 // =======================================
 
-async function aiReply(text, image, savedMessageId, signal, chatId, attachmentType = null) {
+async function aiReply(text, image, savedMessageId, signal, chatId, attachmentType = null, task = "auto", audio = null) {
     const requestUserId = currentUserId;
 
     if (signal.aborted) {
@@ -1792,13 +1801,23 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
     typing.className = "message ai";
 
-    typing.innerHTML = `
-        <div class="typing">
-            <span></span>
-            <span></span>
-            <span></span>
-        </div>
-    `;
+    if (task === "image") {
+        typing.classList.add("image-gen-loading");
+        typing.innerHTML = `
+            <div class="image-gen-loading-copy">
+                <span class="image-gen-bolt" aria-hidden="true">ϟ</span>
+                <span>Lighting up your image…</span>
+            </div>
+        `;
+    } else {
+        typing.innerHTML = `
+            <div class="typing">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+        `;
+    }
 
     chat.appendChild(typing);
 
@@ -1863,6 +1882,30 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
             throw new Error("Please sign in again to continue.");
         }
 
+        let requestBody;
+        if (task === "image") {
+            requestBody = { action: "generate-image", task, prompt: text };
+        } else if (task.startsWith("transcribe-")) {
+            requestBody = {
+                action: "transcribe",
+                task,
+                audio: audio?.dataUri,
+                audioName: audio?.name,
+                prompt: text
+            };
+        } else {
+            requestBody = {
+                history: recentHistory,
+                memory: conversationMemory,
+                image: image || null,
+                attachmentType,
+                task,
+                // Keep compatibility with the currently deployed Worker.
+                // The updated Worker ignores this and derives the UID from the token.
+                userId: currentUserId
+            };
+        }
+
         const response = await fetch(
 
             BACKEND_URL,
@@ -1878,20 +1921,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
                 },
 
-                body: JSON.stringify({
-
-                    history: recentHistory,
-
-                    memory: conversationMemory,
-
-                    image: image || null,
-                    attachmentType,
-
-                    // Keep compatibility with the currently deployed Worker.
-                    // The updated Worker ignores this and derives the UID from the token.
-                    userId: currentUserId
-
-                }),
+                body: JSON.stringify(requestBody),
 
                 signal
 
@@ -2003,13 +2033,35 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         // -----------------------------
 
         displayedReply = typeMessage(responseMessage, reply);
+        if (data.generatedImage) {
+            const generatedImage = document.createElement("img");
+            generatedImage.src = data.generatedImage;
+            generatedImage.className = "generated-chat-image";
+            generatedImage.alt = "Image generated by Cadence AI";
+            content.appendChild(generatedImage);
+
+            const temporaryNote = document.createElement("small");
+            temporaryNote.className = "generated-image-note";
+            temporaryNote.textContent = "Generated images aren’t stored in chat memory and won’t return after a refresh.";
+            content.appendChild(temporaryNote);
+        }
+
+        if (data.model) {
+            const modelBadge = document.createElement("small");
+            modelBadge.className = "message-model-label";
+            modelBadge.textContent = `${data.provider || "AI"} · ${MODEL_LABELS[data.model] || data.model}`;
+            responseMessage.appendChild(modelBadge);
+        }
         responseMessage.appendChild(createMessageActions(displayedReply));
 
         // -----------------------------
         // SAVE AI RESPONSE
         // -----------------------------
 
-        const assistantMessageId = await saveMessage(reply, "ai", chatId);
+        const storedReply = data.generatedImage
+            ? `${reply}\n[Generated image is temporary and is not retained after refresh.]`
+            : reply;
+        const assistantMessageId = await saveMessage(storedReply, "ai", chatId);
 
         if (shouldGenerateChatTitle && assistantMessageId) {
             const titleUserId = currentUserId;
@@ -2113,7 +2165,104 @@ function animatePromptToMessage(sourceRect, message, text) {
     animation.finished.then(finishAnimation, finishAnimation);
 }
 
-async function sendMessage({ animateFromComposer = false } = {}) {
+const TASK_LABELS = Object.freeze({
+    auto: "Auto select",
+    quick: "Quick Tasks",
+    coding: "Coding & Daily Agent",
+    writing: "Writing & Analysis",
+    reasoning: "Advanced Reasoning",
+    general: "General AI Assistant",
+    agent: "AI Agent",
+    bulk: "Bulk Processing",
+    efficient: "Lightweight Specialist",
+    image: "Image Generation",
+    "transcribe-fast": "Fast Transcription",
+    "transcribe-accurate": "Accurate Transcription"
+});
+
+const TASK_MODEL_LABELS = Object.freeze({
+    quick: "Llama 3.1 8B → Gemini 3.5 Flash Lite",
+    coding: "Gemma 4 31B → GPT-OSS 20B",
+    writing: "Llama 3.3 70B → Gemini 3.8 Flash",
+    reasoning: "GPT-OSS 120B → Gemini 3.1 Pro",
+    general: "Gemini 3.8 Flash → Llama 3.3 70B",
+    agent: "Gemini 3.6 Flash → GPT-OSS 20B",
+    bulk: "Gemini 3.1 Flash Lite → Llama 3.1 8B",
+    efficient: "Gemma 4 26B → Llama 3.1 8B",
+    image: "Gemini Flash Image → Gemini Pro Image",
+    "transcribe-fast": "Whisper Large V3 Turbo → Whisper Large V3",
+    "transcribe-accurate": "Whisper Large V3 → Whisper Large V3 Turbo"
+});
+
+const MODEL_LABELS = Object.freeze({
+    "llama-3.1-8b-instant": "Llama 3.1 8B Instant",
+    "openai/gpt-oss-20b": "GPT-OSS 20B",
+    "llama-3.3-70b-versatile": "Llama 3.3 70B",
+    "openai/gpt-oss-120b": "GPT-OSS 120B",
+    "gemini-3.8-flash": "Gemini 3.8 Flash",
+    "gemini-3.6-flash": "Gemini 3.6 Flash",
+    "gemini-3.1-pro-preview": "Gemini 3.1 Pro",
+    "gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite",
+    "gemini-3.1-flash-lite": "Gemini 3.1 Flash Lite",
+    "gemma-4-31b-it": "Gemma 4 31B",
+    "gemma-4-26b-a4b-it": "Gemma 4 26B",
+    "whisper-large-v3-turbo": "Whisper Large V3 Turbo",
+    "whisper-large-v3": "Whisper Large V3",
+    "gemini-3.1-flash-image": "Gemini 3.1 Flash Image",
+    "gemini-3-pro-image": "Gemini 3 Pro Image"
+});
+
+function inferTaskFromPrompt(prompt, { hasImage = false, hasAudio = false } = {}) {
+    const text = String(prompt || "").toLowerCase();
+    if (hasAudio || /\b(transcribe|transcription|speech.to.text|subtitles from audio)\b/.test(text)) {
+        return /\b(accurate|accuracy|quality|verbatim|exact)\b/.test(text)
+            ? "transcribe-accurate"
+            : "transcribe-fast";
+    }
+    if (/\b(generate|create|draw|make|design)\b.{0,45}\b(image|picture|illustration|poster|artwork|logo)\b/.test(text)
+        || /\b(image|picture|illustration|poster|artwork)\b.{0,35}\b(generate|create|draw|make)\b/.test(text)) {
+        return "image";
+    }
+    if (/\b(code|coding|debug|bug|function|program|javascript|python|sql|html|css|api|compile|error in)\b/.test(text)) return "coding";
+    if (/\b(prove|derive|calculate|solve|logic|logical|reason|think hard|step by step|complex|math|equation)\b/.test(text)) return "reasoning";
+    if (/\b(write|rewrite|draft|essay|story|poem|article|email|creative|analy[sz]e|analysis)\b/.test(text)) return "writing";
+    if (/\b(plan|planning|workflow|agent|multi.step|automate|automation)\b/.test(text)) return "agent";
+    if (/\b(classify|classification|extract|bulk|batch|short summary|summarize briefly)\b/.test(text)) return "bulk";
+    if (/\b(quick|brief|short answer|in one line|tl;dr)\b/.test(text)) return "quick";
+    if (hasImage) return "general";
+    return text.length <= 120 ? "quick" : "general";
+}
+
+function showTaskSuggestion(prompt, suggestedTask, currentTask) {
+    if (!taskSuggestionBanner || !taskSuggestionText) return;
+    const compactPrompt = prompt.replace(/\s+/g, " ").trim();
+    const excerpt = compactPrompt.length > 74 ? compactPrompt.slice(0, 71) + "…" : compactPrompt;
+    taskSuggestionText.textContent = `“${excerpt}” looks better suited to ${TASK_LABELS[suggestedTask]} (${TASK_MODEL_LABELS[suggestedTask]}). Switch tasks?`;
+    pendingTaskSuggestion = { suggestedTask, currentTask };
+    taskSuggestionBanner.hidden = false;
+}
+
+function closeTaskSuggestion() {
+    pendingTaskSuggestion = null;
+    if (taskSuggestionBanner) taskSuggestionBanner.hidden = true;
+}
+
+acceptTaskSuggestion?.addEventListener("click", () => {
+    const choice = pendingTaskSuggestion;
+    if (!choice || !taskMode) return;
+    taskMode.value = choice.suggestedTask;
+    closeTaskSuggestion();
+    sendMessage({ animateFromComposer: true, skipTaskSuggestion: true });
+});
+
+dismissTaskSuggestion?.addEventListener("click", () => {
+    const choice = pendingTaskSuggestion;
+    if (!choice) return;
+    closeTaskSuggestion();
+    sendMessage({ animateFromComposer: true, forcedTask: choice.currentTask, skipTaskSuggestion: true });
+});
+
+async function sendMessage({ animateFromComposer = false, forcedTask = null, skipTaskSuggestion = false } = {}) {
 
     if (isSending) return;
 
@@ -2136,9 +2285,47 @@ async function sendMessage({ animateFromComposer = false } = {}) {
 
     const imageToSend = selectedImage;
     const documentToSend = selectedDocument;
-    const attachmentType = imageToSend ? "image" : documentToSend ? "document" : null;
+    const audioToSend = selectedAudio;
+    const requestedTask = forcedTask || taskMode?.value || "auto";
+    let inferredTask = inferTaskFromPrompt(text, {
+        hasImage: Boolean(imageToSend),
+        hasAudio: Boolean(audioToSend)
+    });
+    if (audioToSend && requestedTask.startsWith("transcribe-")) inferredTask = requestedTask;
+    const task = requestedTask === "auto" ? inferredTask : requestedTask;
+    const attachmentType = imageToSend ? "image" : documentToSend ? "document" : audioToSend ? "audio" : null;
 
-    if (!text && !imageToSend) return;
+    if (!text && !imageToSend && !audioToSend) return;
+
+    if (task === "image" && !text) {
+        addMessage("Describe the image you want me to create.", "ai");
+        return;
+    }
+
+    if (task === "image" && imageToSend) {
+        addMessage("Remove the uploaded image first. Image generation currently uses your written prompt.", "ai");
+        return;
+    }
+
+    if (task === "image" && text.length > 4_000) {
+        addMessage("Image prompts are limited to 4,000 characters.", "ai");
+        return;
+    }
+
+    if (!skipTaskSuggestion && requestedTask !== "auto" && task !== inferredTask) {
+        showTaskSuggestion(text || "Transcribe this audio", inferredTask, requestedTask);
+        return;
+    }
+
+    if (task.startsWith("transcribe-") && !audioToSend) {
+        addMessage("Attach an audio file first, then choose Fast or Accurate Transcription.", "ai");
+        return;
+    }
+
+    if (audioToSend && !task.startsWith("transcribe-")) {
+        addMessage("Choose Fast or Accurate Transcription to send this audio file.", "ai");
+        return;
+    }
 
     if (text.length > MAX_PROMPT_LENGTH) {
         addMessage("Messages are limited to 12,000 characters.", "ai");
@@ -2193,6 +2380,13 @@ async function sendMessage({ animateFromComposer = false } = {}) {
 
         }
 
+        if (audioToSend) {
+            const audioNote = document.createElement("div");
+            audioNote.className = "message-content audio-attachment-note";
+            audioNote.textContent = `Audio for transcription: ${audioToSend.name}`;
+            message.appendChild(audioNote);
+        }
+
         if (text) {
 
             const content = document.createElement("div");
@@ -2212,9 +2406,11 @@ async function sendMessage({ animateFromComposer = false } = {}) {
         scrollChatToLatest();
         selectedImage = null;
         selectedDocument = null;
+        selectedAudio = null;
         clearAttachmentPreview();
         if (imageUpload) imageUpload.value = "";
         if (cameraUpload) cameraUpload.value = "";
+        if (audioUpload) audioUpload.value = "";
 
         if (text && composerRect) {
             animatePromptToMessage(composerRect, message, text);
@@ -2231,7 +2427,7 @@ async function sendMessage({ animateFromComposer = false } = {}) {
         // -----------------------------
 
         const savedMessageId = await saveMessage(
-            text || "[Image]",
+            text || (imageToSend ? "[Image]" : audioToSend ? `[Audio: ${audioToSend.name}]` : "[Attachment]"),
             "user",
             requestChatId
         );
@@ -2246,7 +2442,9 @@ async function sendMessage({ animateFromComposer = false } = {}) {
             savedMessageId,
             requestController.signal,
             requestChatId,
-            attachmentType
+            attachmentType,
+            task,
+            audioToSend
         );
 
     } catch (error) {
@@ -2396,6 +2594,14 @@ if (pickDocument && documentUpload) {
 
 }
 
+if (pickAudio && audioUpload) {
+    pickAudio.addEventListener("click", event => {
+        event.preventDefault();
+        closeAttachmentMenu();
+        audioUpload.click();
+    });
+}
+
 
 // =======================================
 // IMAGE AND DOCUMENT ATTACHMENTS
@@ -2403,6 +2609,7 @@ if (pickDocument && documentUpload) {
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const MAX_DOCUMENT_TEXT_CHARS = 9_000;
 const MAX_PDF_PAGES = 30;
 const PDFJS_MODULE_URL = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.min.mjs";
@@ -2476,6 +2683,12 @@ function cancelImageSelection() {
     if (cameraUpload) cameraUpload.value = "";
 }
 
+function cancelAudioSelection() {
+    selectedAudio = null;
+    clearAttachmentPreview();
+    if (audioUpload) audioUpload.value = "";
+}
+
 function showDocumentPreview(fileName) {
     if (!imagePreview) return;
 
@@ -2496,6 +2709,34 @@ function showDocumentPreview(fileName) {
     imagePreview.style.display = "flex";
 }
 
+function showAudioPreview(fileName) {
+    if (!imagePreview) return;
+
+    const preview = document.createElement("div");
+    preview.className = "document-preview-card audio-preview-card";
+    preview.setAttribute("role", "status");
+
+    const icon = document.createElement("span");
+    icon.className = "document-preview-icon audio-preview-icon";
+    icon.textContent = "♪";
+
+    const name = document.createElement("span");
+    name.className = "document-preview-name";
+    name.textContent = fileName;
+
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "image-preview-remove";
+    removeButton.setAttribute("aria-label", "Cancel audio upload");
+    removeButton.title = "Cancel audio upload";
+    removeButton.textContent = "×";
+    removeButton.addEventListener("click", cancelAudioSelection);
+
+    preview.append(icon, name, removeButton);
+    imagePreview.appendChild(preview);
+    imagePreview.style.display = "flex";
+}
+
 function handleImageSelection(event) {
 
     const imageInput = event.currentTarget;
@@ -2503,8 +2744,8 @@ function handleImageSelection(event) {
 
     if (!file) return;
 
-    if (selectedDocument) {
-        alert("Send or remove the selected document before attaching an image.");
+    if (selectedDocument || selectedAudio) {
+        alert("Send or remove the selected attachment before attaching an image.");
         imageInput.value = "";
         return;
     }
@@ -2592,8 +2833,8 @@ if (documentUpload) {
         const file = documentInput.files?.[0];
         if (!file) return;
 
-        if (selectedImage) {
-            alert("Send or remove the selected image before attaching a document.");
+        if (selectedImage || selectedAudio) {
+            alert("Send or remove the selected attachment before attaching a document.");
             documentInput.value = "";
             return;
         }
@@ -2643,6 +2884,74 @@ if (documentUpload) {
         } finally {
             documentInput.value = "";
         }
+    });
+}
+
+if (audioUpload) {
+    audioUpload.addEventListener("change", event => {
+        const audioInput = event.currentTarget;
+        const file = audioInput.files?.[0];
+        if (!file) return;
+
+        if (selectedImage || selectedDocument) {
+            alert("Send or remove the selected attachment before attaching audio.");
+            audioInput.value = "";
+            return;
+        }
+
+        if (file.size > MAX_AUDIO_BYTES) {
+            alert("Audio files must be 4 MB or smaller.");
+            audioInput.value = "";
+            return;
+        }
+
+        const mimeByExtension = {
+            flac: "audio/flac",
+            mp3: "audio/mpeg",
+            mp4: "audio/mp4",
+            m4a: "audio/mp4",
+            mpeg: "audio/mpeg",
+            mpga: "audio/mpeg",
+            ogg: "audio/ogg",
+            wav: "audio/wav",
+            webm: "audio/webm",
+            aac: "audio/aac"
+        };
+        const extension = file.name.split(".").pop()?.toLowerCase() || "";
+        let mimeType = file.type.toLowerCase().startsWith("audio/")
+            ? file.type.toLowerCase()
+            : mimeByExtension[extension];
+        if (mimeType === "audio/x-wav") mimeType = "audio/wav";
+        if (mimeType === "audio/mp3") mimeType = "audio/mpeg";
+        const supportedMimeTypes = new Set([
+            "audio/mpeg", "audio/mp4", "audio/ogg", "audio/wav", "audio/x-wav",
+            "audio/webm", "audio/flac", "audio/x-m4a", "audio/aac"
+        ]);
+        if (!mimeType || !supportedMimeTypes.has(mimeType)) {
+            alert("Choose an MP3, M4A, MP4, OGG, WAV, WebM, FLAC, or AAC audio file.");
+            audioInput.value = "";
+            return;
+        }
+
+        const audioBlob = file.type === mimeType ? file : new Blob([file], { type: mimeType });
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (typeof reader.result !== "string") {
+                alert("That audio file could not be loaded. Please choose another.");
+                audioInput.value = "";
+                return;
+            }
+            selectedAudio = { name: file.name, dataUri: reader.result };
+            imagePreview?.replaceChildren();
+            showAudioPreview(file.name);
+            if (taskMode && taskMode.value === "auto") taskMode.value = "transcribe-fast";
+            audioInput.value = "";
+        };
+        reader.onerror = () => {
+            alert("That audio file could not be read. Please choose another.");
+            audioInput.value = "";
+        };
+        reader.readAsDataURL(audioBlob);
     });
 }
 

@@ -193,6 +193,14 @@
         </header>
 
 
+        <div id="taskSuggestionBanner" class="task-suggestion-banner" role="status" hidden>
+            <p id="taskSuggestionText"></p>
+            <div class="task-suggestion-actions">
+                <button id="acceptTaskSuggestion" type="button">Switch task</button>
+                <button id="dismissTaskSuggestion" type="button">Keep current</button>
+            </div>
+        </div>
+
         <!-- Chat Area -->
         <main id="chat">
 
@@ -207,6 +215,25 @@
             <!-- Image Preview -->
             <div id="imagePreview"></div>
 
+
+            <div class="task-selector-row">
+                <label for="taskMode">Task</label>
+                <select id="taskMode" aria-label="Choose a task for Cadence AI">
+                    <option value="auto">Auto select</option>
+                    <option value="quick">Quick Tasks</option>
+                    <option value="coding">Coding &amp; Daily Agent</option>
+                    <option value="writing">Writing &amp; Analysis</option>
+                    <option value="reasoning">Advanced Reasoning</option>
+                    <option value="general">General AI Assistant</option>
+                    <option value="agent">AI Agent</option>
+                    <option value="bulk">Bulk Processing</option>
+                    <option value="efficient">Lightweight Specialist</option>
+                    <option value="image">Image Generation</option>
+                    <option value="transcribe-fast">Fast Transcription</option>
+                    <option value="transcribe-accurate">Accurate Transcription</option>
+                </select>
+                <span class="task-selector-hint">Auto chooses the best fit</span>
+            </div>
 
             <div class="input-container">
 
@@ -238,9 +265,14 @@
                             <img src="icons/documents.svg" class="menu-icon" alt="Document">
                         </button>
 
+                        <button id="pickAudio" type="button" aria-label="Choose audio for transcription">
+                            <img src="icons/sound.png" class="menu-icon" alt="Audio">
+                        </button>
+
                         <div class="attachment-usage-status" aria-live="polite">
                             <span id="imageUploadUsageStatus">Images: sign in to check today’s limit.</span>
                             <span id="documentUploadUsageStatus">Documents: sign in to check today’s limit.</span>
+                            <span>Audio transcription supports files up to 4 MB.</span>
                         </div>
                     </div>
 
@@ -257,6 +289,9 @@
 
                 <input type="file" id="documentUpload"
                     accept=".txt,.pdf,text/plain,application/pdf" hidden>
+
+                <input type="file" id="audioUpload"
+                    accept=".flac,.mp3,.mp4,.mpeg,.mpga,.m4a,.ogg,.wav,.webm,audio/*" hidden>
 
 
                 <!-- Message Input -->

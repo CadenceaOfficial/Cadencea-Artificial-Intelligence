@@ -3242,3 +3242,191 @@ body:not(.dark) textarea {
         padding-bottom: 12px;
     }
 }
+
+.task-selector-row {
+    display: flex;
+    width: min(820px, 100%);
+    align-items: center;
+    gap: 9px;
+    margin: 0 auto 8px;
+    color: var(--text-light);
+    font-size: 11px;
+}
+
+.task-selector-row label {
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+}
+
+#taskMode {
+    min-width: 0;
+    max-width: min(270px, 72vw);
+    min-height: 32px;
+    padding: 0 28px 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-weight: 650;
+}
+
+.task-selector-hint {
+    overflow: hidden;
+    color: var(--text-light);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-suggestion-banner {
+    display: flex;
+    min-height: 52px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 8px 24px;
+    border-bottom: 1px solid rgba(255, 121, 0, .24);
+    background: linear-gradient(100deg, rgba(255, 121, 0, .12), rgba(143, 92, 255, .1));
+    color: var(--text);
+}
+
+.task-suggestion-banner[hidden] { display: none; }
+
+.task-suggestion-banner p {
+    min-width: 0;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.task-suggestion-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 7px;
+}
+
+.task-suggestion-actions button {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.task-suggestion-actions #acceptTaskSuggestion {
+    border-color: transparent;
+    background: var(--accent);
+    color: #fff;
+}
+
+.image-gen-loading {
+    position: relative;
+    min-width: 220px;
+    overflow: hidden;
+    padding: 13px 16px;
+    border: 1px solid rgba(160, 122, 255, .45);
+    border-radius: 16px;
+    background: rgba(22, 17, 37, .84);
+    box-shadow: 0 0 20px rgba(130, 82, 255, .24), 0 0 42px rgba(255, 91, 218, .12);
+}
+
+.image-gen-loading::before {
+    position: absolute;
+    inset: -40% -80%;
+    background: linear-gradient(105deg, transparent 43%, rgba(148, 111, 255, .1) 47%, rgba(99, 226, 255, .85) 49%, rgba(231, 109, 255, .7) 51%, transparent 56%);
+    content: "";
+    filter: blur(5px);
+    animation: image-lightning-sweep 1.25s linear infinite;
+    pointer-events: none;
+}
+
+.image-gen-loading .image-gen-loading-copy {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #f2eaff;
+    font-size: 13px;
+    font-weight: 650;
+    text-shadow: 0 0 12px rgba(166, 124, 255, .8);
+}
+
+.image-gen-loading .image-gen-bolt {
+    color: #aeeaff;
+    font-size: 19px;
+    animation: image-lightning-pulse .75s ease-in-out infinite alternate;
+}
+
+.generated-chat-image {
+    display: block;
+    width: auto !important;
+    max-width: min(100%, 560px) !important;
+    max-height: 68vh;
+    height: auto !important;
+    object-fit: contain;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.generated-image-note,
+.message-model-label {
+    display: block;
+    color: var(--text-light);
+    font-size: 10px;
+    line-height: 1.4;
+}
+
+.generated-image-note { margin-top: 5px; }
+.message-model-label { opacity: .82; }
+
+.audio-preview-card { padding-right: 7px; }
+.audio-preview-icon {
+    color: #fff;
+    background: linear-gradient(145deg, #9262ff, #5744c9);
+    font-size: 21px;
+}
+
+.audio-attachment-note {
+    color: var(--text-light);
+    font-size: 12px;
+}
+
+@keyframes image-lightning-sweep {
+    from { transform: translateX(-28%) rotate(-7deg); opacity: .35; }
+    45% { opacity: .95; }
+    to { transform: translateX(28%) rotate(-7deg); opacity: .3; }
+}
+
+@keyframes image-lightning-pulse {
+    from { filter: drop-shadow(0 0 2px #67e4ff); transform: scale(.92); }
+    to { filter: drop-shadow(0 0 9px #bf79ff); transform: scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .image-gen-loading::before,
+    .image-gen-loading .image-gen-bolt {
+        animation: none;
+    }
+}
+
+@media (max-width: 600px) {
+    .task-selector-row {
+        gap: 7px;
+        margin-bottom: 6px;
+    }
+
+    .task-selector-hint { display: none; }
+
+    #taskMode { max-width: calc(100vw - 100px); }
+
+    .task-suggestion-banner {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 12px;
+    }
+}
