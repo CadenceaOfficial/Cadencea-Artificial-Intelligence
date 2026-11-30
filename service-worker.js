@@ -1,4 +1,4 @@
-const CACHE_NAME = "cadence-ai-shell-v10";
+const CACHE_NAME = "cadencea-ai-shell-v11";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
@@ -34,7 +34,10 @@ self.addEventListener("activate", (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((key) => key.startsWith("cadence-ai-shell-") && key !== CACHE_NAME)
+          .filter((key) =>
+            (key.startsWith("cadencea-ai-shell-") || key.startsWith("cadence-ai-shell-"))
+            && key !== CACHE_NAME
+          )
           .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())

@@ -9,7 +9,7 @@ describe("Worker request protections", () => {
 		const response = await worker.fetch(new Request("https://worker.test/"), env);
 
 		expect(response.status).toBe(200);
-		expect(await response.text()).toBe("Cadence AI Worker is running");
+		expect(await response.text()).toBe("Cadencea AI Worker is running");
 		expect(response.headers.get("Cache-Control")).toBe("no-store");
 	});
 

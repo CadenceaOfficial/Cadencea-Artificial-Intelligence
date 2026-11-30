@@ -1,5 +1,5 @@
 /* ==========================================
-   CADENCE AI
+   CADENCEA AI
    Premium Black / Grey / Orange UI
    Mobile First Design
 ========================================== */
@@ -1208,7 +1208,6 @@ textarea::placeholder {
 /* INPUT BUTTONS */
 
 #attach,
-#voice,
 #send {
 
     width: 43px;
@@ -1230,32 +1229,7 @@ textarea::placeholder {
 
 }
 
-#taskMenuButton {
-    display: inline-flex;
-    width: 44px;
-    min-width: 44px;
-    height: 34px;
-    flex: 0 0 44px;
-    align-items: center;
-    justify-content: center;
-    padding: 0 5px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface-2);
-    color: var(--text-light);
-    font-size: 10px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-#taskMenuButton:hover,
-#taskMenuButton[aria-expanded="true"] {
-    border-color: var(--accent);
-    color: var(--accent);
-}
-
-#attach:hover,
-#voice:hover {
+#attach:hover {
 
     background: var(--surface-3);
 
@@ -1283,6 +1257,74 @@ textarea::placeholder {
 
     box-shadow: 0 7px 22px var(--orange-glow);
 
+}
+
+#send {
+    position: relative;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.voice-hold-wave {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+}
+
+.voice-hold-wave i {
+    width: 3px;
+    height: 8px;
+    border-radius: 999px;
+    background: currentColor;
+    transform: scaleY(.55);
+}
+
+#send.voice-recording {
+    background: linear-gradient(135deg, #f04b32, #ff7900);
+    box-shadow: 0 0 0 5px rgba(255, 111, 50, .16), 0 0 26px rgba(255, 111, 50, .72);
+    animation: voice-send-glow .8s ease-in-out infinite alternate;
+}
+
+#send.voice-recording .footer-icon {
+    display: none;
+}
+
+#send.voice-recording .voice-hold-wave {
+    display: flex;
+}
+
+#send.voice-recording .voice-hold-wave i {
+    animation: voice-wave .48s ease-in-out infinite alternate;
+}
+
+#send.voice-recording .voice-hold-wave i:nth-child(2),
+#send.voice-recording .voice-hold-wave i:nth-child(4) {
+    animation-delay: .12s;
+}
+
+#send.voice-recording .voice-hold-wave i:nth-child(3) {
+    animation-delay: .24s;
+}
+
+#send.voice-recording .voice-hold-wave i:nth-child(5) {
+    animation-delay: .18s;
+}
+
+#send.voice-transcribing {
+    cursor: wait;
+    opacity: .7;
+}
+
+@keyframes voice-wave {
+    to { transform: scaleY(1.9); }
+}
+
+@keyframes voice-send-glow {
+    to { box-shadow: 0 0 0 8px rgba(255, 111, 50, .1), 0 0 34px rgba(255, 111, 50, .9); }
 }
 
 #send[hidden],
@@ -2151,7 +2193,6 @@ button:active {
     }
 
     #attach,
-    #voice,
     #send {
 
         width: 37px;
@@ -2267,7 +2308,6 @@ button:active {
     }
 
     #attach,
-    #voice,
     #send {
 
         width: 33px;
@@ -2307,7 +2347,7 @@ button:active {
 
 }
 /* ==========================================
-   CADENCE AI — ALIGNMENT FIX
+   CADENCEA AI — ALIGNMENT FIX
 ========================================== */
 
 /* HEADER */
@@ -2423,7 +2463,6 @@ footer {
 
 /* INPUT ICON BUTTONS */
 #attach,
-#voice,
 #send {
     width: 42px;
     height: 42px;
@@ -2443,8 +2482,7 @@ footer {
 }
 
 /* MAKE ICONS CONSISTENT */
-#attach img,
-#voice img {
+#attach img {
     width: 20px;
     height: 20px;
     object-fit: contain;
@@ -2565,7 +2603,6 @@ footer {
     }
 
     #attach,
-    #voice,
     #send {
         width: 36px;
         height: 38px;
@@ -3464,14 +3501,6 @@ body:not(.dark) textarea {
 }
 
 @media (max-width: 600px) {
-    #taskMenuButton {
-        width: 40px;
-        min-width: 40px;
-        flex-basis: 40px;
-        height: 34px;
-        font-size: 9px;
-    }
-
     .task-suggestion-banner {
         align-items: flex-start;
         flex-direction: column;

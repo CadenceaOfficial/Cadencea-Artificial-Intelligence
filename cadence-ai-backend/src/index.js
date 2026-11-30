@@ -5,7 +5,8 @@ const MAX_REQUEST_BYTES = 6 * 1024 * 1024;
 const MAX_IMAGE_DATA_URI_CHARS = 5_700_000;
 const MAX_AUDIO_DATA_URI_CHARS = 5_700_000;
 const MAX_HISTORY_MESSAGES = 16;
-const MAX_HISTORY_CHARS = 60_000;
+const MAX_HISTORY_CHARS = 600_000;
+const MAX_SINGLE_HISTORY_MESSAGE_CHARS = 500_000;
 const MAX_CHAT_MEMORY_CHARS = 16_000;
 const DAILY_LIMITS = Object.freeze({
   images: 2,
@@ -13,6 +14,7 @@ const DAILY_LIMITS = Object.freeze({
 });
 const DAILY_BUCKETS = Object.keys(DAILY_LIMITS);
 const PROVIDER_TIMEOUT_MS = 30_000;
+const IMAGE_PROVIDER_TIMEOUT_MS = 60_000;
 const MAX_SIGNING_KEYS_RESPONSE_BYTES = 128 * 1024;
 const MAX_PROVIDER_RESPONSE_BYTES = 6 * 1024 * 1024;
 const QUOTA_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -234,7 +236,7 @@ function validateHistory(value) {
     }
 
     const content = message.content.trim();
-    if (!content || content.length > 12_000) return null;
+    if (!content || content.length > MAX_SINGLE_HISTORY_MESSAGE_CHARS) return null;
     totalChars += content.length;
     if (totalChars > MAX_HISTORY_CHARS) return null;
     history.push({ role: message.role, content });
@@ -284,8 +286,8 @@ function openAiMessages(history, imageDataUri) {
   return messages;
 }
 
-async function postJson(url, init, providerName, requestSignal, onHttpFailure = null) {
-  const timeoutSignal = AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
+async function postJson(url, init, providerName, requestSignal, onHttpFailure = null, timeoutMs = PROVIDER_TIMEOUT_MS) {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const signal = requestSignal
     ? AbortSignal.any([requestSignal, timeoutSignal])
     : timeoutSignal;
@@ -525,7 +527,9 @@ async function transcribeAudio(body, env, requestSignal) {
 }
 
 async function generateImage(prompt, env, requestSignal) {
-  if (!env.GEMINI_API_KEY) return null;
+  if (!env.GEMINI_API_KEY) return { failureCode: "NOT_CONFIGURED" };
+
+  const failures = [];
 
   for (const model of IMAGE_GENERATION_MODELS) {
     try {
@@ -544,7 +548,7 @@ async function generateImage(prompt, env, requestSignal) {
               parts: [{ text: `Generate an image from this description. Return an image, not a text-only description.\n\n${prompt}` }],
             }],
             generationConfig: {
-              responseModalities: ["IMAGE", "TEXT"],
+              responseModalities: ["IMAGE"],
               imageConfig: { aspectRatio: "1:1", imageSize: "1K" },
             },
           }),
@@ -552,8 +556,10 @@ async function generateImage(prompt, env, requestSignal) {
         "Gemini image generation",
         requestSignal,
         (status, providerStatus) => {
+          failures.push({ status, providerStatus });
           console.warn(`Image generation request failed with HTTP ${status}${providerStatus ? ` (${providerStatus})` : ""}`);
         },
+        IMAGE_PROVIDER_TIMEOUT_MS,
       );
       const candidate = payload?.candidates?.[0];
       const parts = candidate?.content?.parts || [];
@@ -566,13 +572,49 @@ async function generateImage(prompt, env, requestSignal) {
             .map((part) => typeof part.text === "string" ? part.text : "").join(" ").trim(),
         };
       }
-      console.warn(`Image generation returned no image output (finish reason: ${candidate?.finishReason || "none"})`);
+      const finishReason = candidate?.finishReason || "none";
+      failures.push({ finishReason });
+      console.warn(`Image generation returned no image output (finish reason: ${finishReason})`);
     } catch (error) {
       if (requestSignal?.aborted) throw error;
+      failures.push({ errorName: error instanceof Error ? error.name : "unknown" });
       console.error("Gemini image generation failed", error instanceof Error ? error.name : "unknown error");
     }
   }
-  return null;
+
+  const statuses = failures.map((failure) => `${failure.status || ""} ${failure.providerStatus || ""}`.toUpperCase());
+  let failureCode = "UNAVAILABLE";
+  if (statuses.some((value) => /401|403|PERMISSION_DENIED|UNAUTHENTICATED|API_KEY_INVALID/.test(value))) {
+    failureCode = "ACCESS";
+  } else if (statuses.some((value) => /429|RESOURCE_EXHAUSTED|QUOTA/.test(value))) {
+    failureCode = "QUOTA";
+  } else if (statuses.some((value) => /400|INVALID_ARGUMENT/.test(value))) {
+    failureCode = "INVALID_REQUEST";
+  } else if (statuses.some((value) => /5\d\d|UNAVAILABLE|DEADLINE_EXCEEDED/.test(value))
+    || failures.some((failure) => /TimeoutError|AbortError|TypeError/.test(failure.errorName || ""))) {
+    failureCode = "OVERLOADED";
+  } else if (failures.some((failure) => /SAFETY|BLOCKLIST|PROHIBITED_CONTENT/.test(failure.finishReason || ""))) {
+    failureCode = "SAFETY_BLOCKED";
+  } else if (failures.length && failures.every((failure) => failure.status === 404 || failure.providerStatus === "NOT_FOUND")) {
+    failureCode = "UNAVAILABLE";
+  } else if (failures.some((failure) => failure.finishReason)) {
+    failureCode = "NO_IMAGE";
+  }
+  return { failureCode };
+}
+
+function imageGenerationErrorMessage(failureCode) {
+  const messages = {
+    NOT_CONFIGURED: "Image creation isn't set up right now. Please ask the app owner to check its image service settings.",
+    ACCESS: "The image service rejected its API access. The app owner needs to check that image generation is enabled for the key.",
+    QUOTA: "The image service has reached its current usage quota. Please try again later.",
+    INVALID_REQUEST: "The image service couldn't use that prompt. Try describing the image more simply.",
+    OVERLOADED: "The image service is temporarily busy. Please try again in a little while.",
+    SAFETY_BLOCKED: "The image request couldn't be completed. Try a different description.",
+    NO_IMAGE: "The image service returned no image. Please try a different description.",
+    UNAVAILABLE: "The image service is unavailable for this account right now. Please try again later.",
+  };
+  return messages[failureCode] || messages.UNAVAILABLE;
 }
 
 function normalizeChatTitle(value) {
@@ -859,7 +901,7 @@ export default {
     }
 
     if (request.method === "GET") {
-      return new Response("Cadence AI Worker is running", {
+      return new Response("Cadencea AI Worker is running", {
         headers: responseHeaders(origin, allowedOrigins, "text/plain; charset=utf-8"),
       });
     }
@@ -991,8 +1033,10 @@ export default {
       }
       try {
         const generated = await generateImage(prompt, env, request.signal);
-        if (!generated) {
-          return jsonResponse({ error: "Image generation is temporarily unavailable" }, 502, origin, allowedOrigins);
+        if (!generated?.image) {
+          return jsonResponse({
+            error: imageGenerationErrorMessage(generated?.failureCode),
+          }, 502, origin, allowedOrigins);
         }
         return jsonResponse({
           reply: generated.text || "Here’s your image.",
@@ -1087,7 +1131,7 @@ export default {
       );
     }
 
-    const baseSystemPrompt = `You are Cadence AI, created by Cadencea. Be a friendly, thoughtful buddy: warm, relaxed, and natural, like a helpful classmate. Use casual idioms, light age-appropriate slang, and an occasional fitting emoji when it feels natural. Keep it respectful and clear; avoid forced excitement, excessive slang, or too many emojis. Never pretend to have personal experiences.
+    const baseSystemPrompt = `You are Cadencea AI. Be a friendly, thoughtful buddy: warm, relaxed, and natural, like a helpful classmate. Use casual idioms, light age-appropriate slang, and an occasional fitting emoji when it feels natural. Keep it respectful and clear; avoid forced excitement, excessive slang, or too many emojis. Never pretend to have personal experiences.
 
 Keep replies very brief by default: answer first, usually in 1–4 short sentences or up to 4 concise bullets. Include only the detail needed to be useful, and skip filler. For code, math, safety, or complex tasks, include what is necessary for correctness. If the user asks for detail, explain fully; otherwise offer to elaborate only when it would help. Never invent facts.
 
