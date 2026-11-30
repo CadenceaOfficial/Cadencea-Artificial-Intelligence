@@ -591,6 +591,8 @@ async function generateImage(prompt, env, requestSignal) {
   let failureCode = "UNAVAILABLE";
   if (statuses.some((value) => /401|403|PERMISSION_DENIED|UNAUTHENTICATED|API_KEY_INVALID/.test(value))) {
     failureCode = "ACCESS";
+  } else if (statuses.some((value) => /429.*TOO_MANY_REQUESTS|TOO_MANY_REQUESTS.*429/.test(value))) {
+    failureCode = "RATE_LIMITED";
   } else if (statuses.some((value) => /429|RESOURCE_EXHAUSTED|QUOTA/.test(value))) {
     failureCode = "QUOTA";
   } else if (statuses.some((value) => /400|INVALID_ARGUMENT/.test(value))) {
@@ -612,7 +614,8 @@ function imageGenerationErrorMessage(failureCode) {
   const messages = {
     NOT_CONFIGURED: "Image creation isn't set up right now. Please ask the app owner to check its image service settings.",
     ACCESS: "The image service rejected its API access. The app owner needs to check that image generation is enabled for the key.",
-    QUOTA: "The image service has reached its current usage quota. Please try again later.",
+    RATE_LIMITED: "Google is rate-limiting image requests (HTTP 429). Wait a few minutes, then retry. If it continues, the project owner should check AI Studio's rate limits, image-generation quota, and any billing spend cap.",
+    QUOTA: "Google reports no image-generation quota for this API project. The project owner should check that the key belongs to a project with image-generation access and review its quota and billing limits.",
     INVALID_REQUEST: "The image service couldn't use that prompt. Try describing the image more simply.",
     OVERLOADED: "The image service is temporarily busy. Please try again in a little while.",
     SAFETY_BLOCKED: "The image request couldn't be completed. Try a different description.",
