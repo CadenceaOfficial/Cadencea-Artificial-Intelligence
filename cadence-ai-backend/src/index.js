@@ -535,7 +535,7 @@ async function generateImage(prompt, env, requestSignal) {
     try {
       if (requestSignal?.aborted) throw requestSignal.reason;
       const payload = await postJson(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
         {
           method: "POST",
           headers: {
@@ -543,13 +543,12 @@ async function generateImage(prompt, env, requestSignal) {
             "x-goog-api-key": env.GEMINI_API_KEY,
           },
           body: JSON.stringify({
-            contents: [{
-              role: "user",
-              parts: [{ text: `Generate an image from this description. Return an image, not a text-only description.\n\n${prompt}` }],
-            }],
-            generationConfig: {
-              responseModalities: ["IMAGE"],
-              imageConfig: { aspectRatio: "1:1", imageSize: "1K" },
+            model,
+            input: `Generate an image from this description. Return an image, not a text-only description.\n\n${prompt}`,
+            response_format: {
+              type: "image",
+              aspect_ratio: "1:1",
+              image_size: "1K",
             },
           }),
         },
@@ -561,18 +560,24 @@ async function generateImage(prompt, env, requestSignal) {
         },
         IMAGE_PROVIDER_TIMEOUT_MS,
       );
-      const candidate = payload?.candidates?.[0];
-      const parts = candidate?.content?.parts || [];
-      const imagePart = parts.find((part) => part?.thought !== true && typeof part?.inlineData?.data === "string");
+      const outputParts = (payload?.steps || [])
+        .filter((step) => step?.type === "model_output")
+        .flatMap((step) => Array.isArray(step.content) ? step.content : []);
+      const imagePart = outputParts.find((part) =>
+        part?.type === "image" && typeof part.data === "string"
+      ) || (typeof payload?.output_image?.data === "string" ? payload.output_image : null);
       if (imagePart) {
-        const mimeType = imagePart.inlineData.mimeType || "image/png";
+        const mimeType = imagePart.mime_type || "image/png";
         return {
-          image: `data:${mimeType};base64,${imagePart.inlineData.data}`,
-          text: parts.filter((part) => part?.thought !== true)
-            .map((part) => typeof part.text === "string" ? part.text : "").join(" ").trim(),
+          image: `data:${mimeType};base64,${imagePart.data}`,
+          text: outputParts
+            .filter((part) => part?.type === "text")
+            .map((part) => typeof part.text === "string" ? part.text : "")
+            .join(" ")
+            .trim(),
         };
       }
-      const finishReason = candidate?.finishReason || "none";
+      const finishReason = payload?.status || "no_image_output";
       failures.push({ finishReason });
       console.warn(`Image generation returned no image output (finish reason: ${finishReason})`);
     } catch (error) {
