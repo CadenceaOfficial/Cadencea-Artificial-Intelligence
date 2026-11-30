@@ -52,7 +52,7 @@ const CHAT_TASK_ROUTES = Object.freeze({
     ["Groq", "llama-3.1-8b-instant"],
   ],
 });
-const FLUX_IMAGE_ENDPOINT = "https://queue.fal.run/fal-ai/flux/schnell";
+const FLUX_IMAGE_ENDPOINT = "https://fal.run/fal-ai/flux/schnell";
 const TASK_KEYS = new Set(["auto", ...Object.keys(CHAT_TASK_ROUTES), "image", "transcribe-fast", "transcribe-accurate"]);
 
 let signingKeysCache = null;
@@ -609,36 +609,6 @@ async function normalizeFalImage(image, requestSignal) {
   return dataUri.length <= MAX_IMAGE_DATA_URI_CHARS ? dataUri : null;
 }
 
-function falQueueUrl(value) {
-  if (typeof value !== "string") return null;
-  try {
-    const url = new URL(value);
-    if (
-      url.protocol !== "https:" ||
-      url.hostname !== "queue.fal.run" ||
-      !url.pathname.startsWith("/fal-ai/flux/schnell/requests/")
-    ) {
-      return null;
-    }
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-async function cancelFalQueueRequest(cancelUrl, apiKey) {
-  if (!cancelUrl) return;
-  try {
-    await fetch(cancelUrl, {
-      method: "PUT",
-      headers: { Authorization: `Key ${apiKey}` },
-      signal: AbortSignal.timeout(3_000),
-    });
-  } catch {
-    // The image request has already been stopped locally; cancellation is best-effort.
-  }
-}
-
 async function generateImage(prompt, env, requestSignal) {
   const configuredKey = String(env.FLUX_API_KEY || "").trim();
   const unquotedKey = configuredKey.length >= 2 &&
@@ -649,7 +619,6 @@ async function generateImage(prompt, env, requestSignal) {
   if (!apiKey) return { failureCode: "NOT_CONFIGURED" };
 
   const failures = [];
-  let cancelUrl = null;
   const operationTimeoutSignal = AbortSignal.timeout(IMAGE_PROVIDER_TIMEOUT_MS);
   const operationSignal = requestSignal
     ? AbortSignal.any([requestSignal, operationTimeoutSignal])
@@ -665,7 +634,6 @@ async function generateImage(prompt, env, requestSignal) {
           "Content-Type": "application/json",
           "X-Fal-Store-IO": "0",
           "X-Fal-Object-Lifecycle-Preference": JSON.stringify({ expiration_duration_seconds: 3600 }),
-          "X-Fal-Request-Start-Timeout": "45",
         },
         body: JSON.stringify({
           prompt,
@@ -684,74 +652,11 @@ async function generateImage(prompt, env, requestSignal) {
       IMAGE_PROVIDER_TIMEOUT_MS,
     );
 
-    const statusUrl = falQueueUrl(payload?.status_url);
-    const responseUrl = falQueueUrl(payload?.response_url);
-    cancelUrl = falQueueUrl(payload?.cancel_url);
-    if (!payload || !statusUrl || !responseUrl) {
-      failures.push({ providerStatus: "INVALID_QUEUE_RESPONSE" });
-      throw new Error("fal.ai returned an invalid queue response");
-    }
-
-    let status = payload;
-    const deadline = Date.now() + IMAGE_PROVIDER_TIMEOUT_MS;
-    while (status.status !== "COMPLETED") {
-      if (requestSignal?.aborted) {
-        throw operationSignal.reason;
-      }
-
-      const remainingMs = deadline - Date.now();
-      if (remainingMs <= 0) {
-        throw new DOMException("Image generation timed out", "TimeoutError");
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, Math.min(750, remainingMs)));
-      if (operationSignal.aborted) throw operationSignal.reason;
-
-      const nextStatus = await postJson(
-        statusUrl,
-        {
-          method: "GET",
-          headers: { Authorization: `Key ${apiKey}` },
-        },
-        "fal.ai FLUX queue status",
-        operationSignal,
-        (httpStatus, providerStatus) => failures.push({ status: httpStatus, providerStatus }),
-        Math.max(1, Math.min(IMAGE_PROVIDER_TIMEOUT_MS, deadline - Date.now())),
-      );
-      if (!nextStatus) {
-        failures.push({ providerStatus: "QUEUE_STATUS_FAILED" });
-        await cancelFalQueueRequest(cancelUrl, apiKey);
-        break;
-      }
-      status = nextStatus;
-    }
-
-    if (operationSignal.aborted) throw operationSignal.reason;
-    if (status.status === "COMPLETED" && (status.error || status.error_type)) {
-      failures.push({ providerStatus: status.error_type || status.error });
-    }
-
-    const result = status.status === "COMPLETED" && !status.error && !status.error_type
-      ? await postJson(
-        responseUrl,
-        {
-          method: "GET",
-          headers: { Authorization: `Key ${apiKey}` },
-        },
-        "fal.ai FLUX result",
-        operationSignal,
-        (httpStatus, providerStatus) => failures.push({ status: httpStatus, providerStatus }),
-        IMAGE_PROVIDER_TIMEOUT_MS,
-      )
-      : null;
-    const image = await normalizeFalImage(result?.images?.[0], operationSignal);
+    const image = await normalizeFalImage(payload?.images?.[0], operationSignal);
     if (image) return { image };
     failures.push({ providerStatus: "NO_IMAGE_OUTPUT" });
     console.warn("fal.ai FLUX returned no usable image output");
   } catch (error) {
-    if (cancelUrl) {
-      await cancelFalQueueRequest(cancelUrl, apiKey);
-    }
     if (requestSignal?.aborted) throw error;
     failures.push({ errorName: error instanceof Error ? error.name : "unknown" });
     console.error("fal.ai FLUX image generation failed", error instanceof Error ? error.name : "unknown error");
@@ -784,7 +689,7 @@ function imageGenerationErrorMessage(failureCode) {
   const messages = {
     NOT_CONFIGURED: "Image generation isn't configured yet. Ask the app owner to add the FLUX_API_KEY secret to the Worker.",
     KEY_INVALID: "fal.ai didn't authenticate FLUX_API_KEY. Check that it contains the active fal.ai key, without a surrounding quote or the 'Key ' prefix.",
-    KEY_PERMISSION: "fal.ai recognized the key but denied this operation. It needs models:requests:submit and models:requests:read access, and fal-ai/flux/schnell must be allowed if the key restricts models.",
+    KEY_PERMISSION: "fal.ai recognized the key but denied image generation. It needs models:requests:submit access, and fal-ai/flux/schnell must be allowed if the key restricts models.",
     RATE_LIMITED: "fal.ai is limiting image requests right now. Wait a little and try again.",
     QUOTA: "The fal.ai account has reached its image usage or credit limit. Check its billing and usage settings.",
     INVALID_REQUEST: "fal.ai couldn't use that prompt. Try a simpler image description.",
