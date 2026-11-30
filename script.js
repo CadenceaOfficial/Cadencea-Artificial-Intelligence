@@ -68,6 +68,7 @@ const chat = document.getElementById("chat");
 const input = document.getElementById("prompt");
 const send = document.getElementById("send");
 const taskMode = document.getElementById("taskMode");
+const taskMenuButton = document.getElementById("taskMenuButton");
 const taskSuggestionBanner = document.getElementById("taskSuggestionBanner");
 const taskSuggestionText = document.getElementById("taskSuggestionText");
 const acceptTaskSuggestion = document.getElementById("acceptTaskSuggestion");
@@ -2046,12 +2047,6 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
             content.appendChild(temporaryNote);
         }
 
-        if (data.model) {
-            const modelBadge = document.createElement("small");
-            modelBadge.className = "message-model-label";
-            modelBadge.textContent = `${data.provider || "AI"} · ${MODEL_LABELS[data.model] || data.model}`;
-            responseMessage.appendChild(modelBadge);
-        }
         responseMessage.appendChild(createMessageActions(displayedReply));
 
         // -----------------------------
@@ -2098,7 +2093,9 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         addMessage(
             isDailyLimit
                 ? "Your Daily Free Usage Limit Is Reached..."
-                : "Sorry Cadencea Servers Are in Too Rush at this hour, Try again after few minutes",
+                : task === "image"
+                    ? "I couldn't create that image just now. The image service may be temporarily unavailable, or the Gemini API key may not have image access or quota. Try again shortly."
+                    : "Sorry Cadencea Servers Are in Too Rush at this hour, Try again after few minutes",
             "ai"
         );
 
@@ -2180,38 +2177,6 @@ const TASK_LABELS = Object.freeze({
     "transcribe-accurate": "Accurate Transcription"
 });
 
-const TASK_MODEL_LABELS = Object.freeze({
-    quick: "Llama 3.1 8B → Gemini 3.5 Flash Lite",
-    coding: "Gemma 4 31B → GPT-OSS 20B",
-    writing: "Llama 3.3 70B → Gemini 3.8 Flash",
-    reasoning: "GPT-OSS 120B → Gemini 3.1 Pro",
-    general: "Gemini 3.8 Flash → Llama 3.3 70B",
-    agent: "Gemini 3.6 Flash → GPT-OSS 20B",
-    bulk: "Gemini 3.1 Flash Lite → Llama 3.1 8B",
-    efficient: "Gemma 4 26B → Llama 3.1 8B",
-    image: "Gemini Flash Image → Gemini Pro Image",
-    "transcribe-fast": "Whisper Large V3 Turbo → Whisper Large V3",
-    "transcribe-accurate": "Whisper Large V3 → Whisper Large V3 Turbo"
-});
-
-const MODEL_LABELS = Object.freeze({
-    "llama-3.1-8b-instant": "Llama 3.1 8B Instant",
-    "openai/gpt-oss-20b": "GPT-OSS 20B",
-    "llama-3.3-70b-versatile": "Llama 3.3 70B",
-    "openai/gpt-oss-120b": "GPT-OSS 120B",
-    "gemini-3.8-flash": "Gemini 3.8 Flash",
-    "gemini-3.6-flash": "Gemini 3.6 Flash",
-    "gemini-3.1-pro-preview": "Gemini 3.1 Pro",
-    "gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite",
-    "gemini-3.1-flash-lite": "Gemini 3.1 Flash Lite",
-    "gemma-4-31b-it": "Gemma 4 31B",
-    "gemma-4-26b-a4b-it": "Gemma 4 26B",
-    "whisper-large-v3-turbo": "Whisper Large V3 Turbo",
-    "whisper-large-v3": "Whisper Large V3",
-    "gemini-3.1-flash-image": "Gemini 3.1 Flash Image",
-    "gemini-3-pro-image": "Gemini 3 Pro Image"
-});
-
 function inferTaskFromPrompt(prompt, { hasImage = false, hasAudio = false } = {}) {
     const text = String(prompt || "").toLowerCase();
     if (hasAudio || /\b(transcribe|transcription|speech.to.text|subtitles from audio)\b/.test(text)) {
@@ -2237,7 +2202,7 @@ function showTaskSuggestion(prompt, suggestedTask, currentTask) {
     if (!taskSuggestionBanner || !taskSuggestionText) return;
     const compactPrompt = prompt.replace(/\s+/g, " ").trim();
     const excerpt = compactPrompt.length > 74 ? compactPrompt.slice(0, 71) + "…" : compactPrompt;
-    taskSuggestionText.textContent = `“${excerpt}” looks better suited to ${TASK_LABELS[suggestedTask]} (${TASK_MODEL_LABELS[suggestedTask]}). Switch tasks?`;
+    taskSuggestionText.textContent = `“${excerpt}” looks better suited to ${TASK_LABELS[suggestedTask]}. Switch tasks?`;
     pendingTaskSuggestion = { suggestedTask, currentTask };
     taskSuggestionBanner.hidden = false;
 }
@@ -2251,6 +2216,7 @@ acceptTaskSuggestion?.addEventListener("click", () => {
     const choice = pendingTaskSuggestion;
     if (!choice || !taskMode) return;
     taskMode.value = choice.suggestedTask;
+    taskMode.dispatchEvent(new Event("change"));
     closeTaskSuggestion();
     sendMessage({ animateFromComposer: true, skipTaskSuggestion: true });
 });
@@ -2292,6 +2258,7 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         hasAudio: Boolean(audioToSend)
     });
     if (audioToSend && requestedTask.startsWith("transcribe-")) inferredTask = requestedTask;
+    if (requestedTask === "image" && ["quick", "general"].includes(inferredTask)) inferredTask = "image";
     const task = requestedTask === "auto" ? inferredTask : requestedTask;
     const attachmentType = imageToSend ? "image" : documentToSend ? "document" : audioToSend ? "audio" : null;
 
@@ -2532,6 +2499,14 @@ if (input) {
 function closeAttachmentMenu() {
     attachMenu?.classList.remove("show");
     attachBtn?.setAttribute("aria-expanded", "false");
+    taskMenuButton?.setAttribute("aria-expanded", "false");
+}
+
+function setAttachmentMenuOpen(isOpen, { focusTask = false } = {}) {
+    attachMenu?.classList.toggle("show", isOpen);
+    attachBtn?.setAttribute("aria-expanded", String(isOpen));
+    taskMenuButton?.setAttribute("aria-expanded", String(isOpen));
+    if (focusTask && isOpen) taskMode?.focus();
 }
 
 if (attachBtn && attachMenu) {
@@ -2542,12 +2517,28 @@ if (attachBtn && attachMenu) {
 
         e.stopPropagation();
 
-        const isOpen = attachMenu.classList.toggle("show");
-        attachBtn.setAttribute("aria-expanded", String(isOpen));
+        const isOpen = !attachMenu.classList.contains("show");
+        setAttachmentMenuOpen(isOpen);
 
     });
 
 }
+
+if (taskMenuButton && attachMenu) {
+    taskMenuButton.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const isOpen = !attachMenu.classList.contains("show");
+        setAttachmentMenuOpen(isOpen, { focusTask: isOpen });
+    });
+}
+
+function updateAudioPickerVisibility() {
+    if (pickAudio) pickAudio.hidden = !taskMode?.value.startsWith("transcribe-");
+}
+
+taskMode?.addEventListener("change", updateAudioPickerVisibility);
+updateAudioPickerVisibility();
 
 document.addEventListener("click", event => {
     const wrapper = attachBtn?.closest(".attachment-wrapper");
@@ -2597,6 +2588,7 @@ if (pickDocument && documentUpload) {
 if (pickAudio && audioUpload) {
     pickAudio.addEventListener("click", event => {
         event.preventDefault();
+        event.stopPropagation();
         closeAttachmentMenu();
         audioUpload.click();
     });
@@ -2944,7 +2936,10 @@ if (audioUpload) {
             selectedAudio = { name: file.name, dataUri: reader.result };
             imagePreview?.replaceChildren();
             showAudioPreview(file.name);
-            if (taskMode && taskMode.value === "auto") taskMode.value = "transcribe-fast";
+            if (taskMode && taskMode.value === "auto") {
+                taskMode.value = "transcribe-fast";
+                taskMode.dispatchEvent(new Event("change"));
+            }
             audioInput.value = "";
         };
         reader.onerror = () => {

@@ -1230,6 +1230,30 @@ textarea::placeholder {
 
 }
 
+#taskMenuButton {
+    display: inline-flex;
+    width: 44px;
+    min-width: 44px;
+    height: 34px;
+    flex: 0 0 44px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text-light);
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#taskMenuButton:hover,
+#taskMenuButton[aria-expanded="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
 #attach:hover,
 #voice:hover {
 
@@ -1393,6 +1417,8 @@ body:not(.dark) #stopResponse:hover:not(:disabled) {
 
     z-index: 9999;
 
+    width: min(268px, calc(100vw - 28px));
+
 }
 
 .attach-menu.show {
@@ -1434,6 +1460,68 @@ body:not(.dark) #stopResponse:hover:not(:disabled) {
 
     color: white;
 
+}
+
+.task-menu-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.task-menu-selector label {
+    color: var(--text-light);
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+#taskMode {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.audio-file-picker,
+.attach-menu .audio-file-picker {
+    width: 100%;
+    min-height: 34px;
+    height: auto;
+    justify-content: center;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.audio-file-picker[hidden] { display: none !important; }
+
+.attachment-file-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 42px);
+    justify-content: center;
+    gap: 8px;
+    padding: 3px 0;
+}
+
+.attachment-file-actions button {
+    width: 42px;
+    height: 42px;
 }
 
 .menu-icon {
@@ -3243,42 +3331,6 @@ body:not(.dark) textarea {
     }
 }
 
-.task-selector-row {
-    display: flex;
-    width: min(820px, 100%);
-    align-items: center;
-    gap: 9px;
-    margin: 0 auto 8px;
-    color: var(--text-light);
-    font-size: 11px;
-}
-
-.task-selector-row label {
-    font-weight: 700;
-    letter-spacing: .03em;
-    text-transform: uppercase;
-}
-
-#taskMode {
-    min-width: 0;
-    max-width: min(270px, 72vw);
-    min-height: 32px;
-    padding: 0 28px 0 10px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface-2);
-    color: var(--text);
-    font: inherit;
-    font-weight: 650;
-}
-
-.task-selector-hint {
-    overflow: hidden;
-    color: var(--text-light);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .task-suggestion-banner {
     display: flex;
     min-height: 52px;
@@ -3372,8 +3424,7 @@ body:not(.dark) textarea {
     border-radius: 14px;
 }
 
-.generated-image-note,
-.message-model-label {
+.generated-image-note {
     display: block;
     color: var(--text-light);
     font-size: 10px;
@@ -3381,7 +3432,6 @@ body:not(.dark) textarea {
 }
 
 .generated-image-note { margin-top: 5px; }
-.message-model-label { opacity: .82; }
 
 .audio-preview-card { padding-right: 7px; }
 .audio-preview-icon {
@@ -3414,14 +3464,13 @@ body:not(.dark) textarea {
 }
 
 @media (max-width: 600px) {
-    .task-selector-row {
-        gap: 7px;
-        margin-bottom: 6px;
+    #taskMenuButton {
+        width: 40px;
+        min-width: 40px;
+        flex-basis: 40px;
+        height: 34px;
+        font-size: 9px;
     }
-
-    .task-selector-hint { display: none; }
-
-    #taskMode { max-width: calc(100vw - 100px); }
 
     .task-suggestion-banner {
         align-items: flex-start;

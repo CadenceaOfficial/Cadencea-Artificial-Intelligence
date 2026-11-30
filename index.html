@@ -216,25 +216,6 @@
             <div id="imagePreview"></div>
 
 
-            <div class="task-selector-row">
-                <label for="taskMode">Task</label>
-                <select id="taskMode" aria-label="Choose a task for Cadence AI">
-                    <option value="auto">Auto select</option>
-                    <option value="quick">Quick Tasks</option>
-                    <option value="coding">Coding &amp; Daily Agent</option>
-                    <option value="writing">Writing &amp; Analysis</option>
-                    <option value="reasoning">Advanced Reasoning</option>
-                    <option value="general">General AI Assistant</option>
-                    <option value="agent">AI Agent</option>
-                    <option value="bulk">Bulk Processing</option>
-                    <option value="efficient">Lightweight Specialist</option>
-                    <option value="image">Image Generation</option>
-                    <option value="transcribe-fast">Fast Transcription</option>
-                    <option value="transcribe-accurate">Accurate Transcription</option>
-                </select>
-                <span class="task-selector-hint">Auto chooses the best fit</span>
-            </div>
-
             <div class="input-container">
 
                 <!-- Attachment Button -->
@@ -253,6 +234,29 @@
                     <!-- Attachment Menu -->
                     <div id="attachMenu" class="attach-menu">
 
+                        <div class="task-menu-selector">
+                            <label for="taskMode">Choose a task</label>
+                            <select id="taskMode" aria-label="Choose a task for Cadence AI">
+                                <option value="auto">Auto select</option>
+                                <option value="quick">Quick Tasks</option>
+                                <option value="coding">Coding &amp; Daily Agent</option>
+                                <option value="writing">Writing &amp; Analysis</option>
+                                <option value="reasoning">Advanced Reasoning</option>
+                                <option value="general">General AI Assistant</option>
+                                <option value="agent">AI Agent</option>
+                                <option value="bulk">Bulk Processing</option>
+                                <option value="efficient">Lightweight Specialist</option>
+                                <option value="image">Image Generation</option>
+                                <option value="transcribe-fast">Fast Transcription</option>
+                                <option value="transcribe-accurate">Accurate Transcription</option>
+                            </select>
+                            <button id="pickAudio" class="audio-file-picker" type="button" aria-label="Choose audio file" hidden>
+                                Choose audio file
+                            </button>
+                        </div>
+
+                        <div class="attachment-file-actions">
+
                         <button id="pickImage" type="button" aria-label="Choose image">
                             <img src="icons/photos.svg" class="menu-icon" alt="Gallery">
                         </button>
@@ -265,9 +269,7 @@
                             <img src="icons/documents.svg" class="menu-icon" alt="Document">
                         </button>
 
-                        <button id="pickAudio" type="button" aria-label="Choose audio for transcription">
-                            <img src="icons/sound.png" class="menu-icon" alt="Audio">
-                        </button>
+                        </div>
 
                         <div class="attachment-usage-status" aria-live="polite">
                             <span id="imageUploadUsageStatus">Images: sign in to check today’s limit.</span>
@@ -301,6 +303,10 @@
                     placeholder="Message Cadence AI..."
                     aria-label="Message Cadence AI"></textarea>
 
+
+                <button id="taskMenuButton" type="button" aria-label="Choose task" title="Choose task">
+                    Task
+                </button>
 
                 <!-- Voice Button -->
                 <button id="voice" type="button" aria-label="Voice input">
