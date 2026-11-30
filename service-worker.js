@@ -1,11 +1,12 @@
-const CACHE_NAME = "cadencea-ai-shell-v11";
+const CACHE_NAME = "cadencea-ai-shell-v12";
+const ASSET_VERSION = "12";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
-  "./index.html",
-  "./style.css",
-  "./script.js",
-  "./pwa.js",
+  `./index.html?v=${ASSET_VERSION}`,
+  `./style.css?v=${ASSET_VERSION}`,
+  `./script.js?v=${ASSET_VERSION}`,
+  `./pwa.js?v=${ASSET_VERSION}`,
   "./firebase.js",
   "./manifest.webmanifest",
   "./cadencea-mark.png",
@@ -16,7 +17,7 @@ const APP_SHELL = [
   "./pwa-icons/cadei-maskable-512.png"
 ].map((path) => new URL(path, APP_BASE).href);
 const APP_ROOT_PATH = APP_BASE.pathname;
-const APP_INDEX_URL = new URL("./index.html", APP_BASE).href;
+const APP_INDEX_URL = new URL(`./index.html?v=${ASSET_VERSION}`, APP_BASE).href;
 const CACHEABLE_PATHS = new Set(APP_SHELL
   .map((url) => new URL(url).pathname)
   .filter((path) => path !== APP_ROOT_PATH));
@@ -64,7 +65,7 @@ self.addEventListener("fetch", (event) => {
   if (!CACHEABLE_PATHS.has(url.pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(url.pathname);
+    const cached = await cache.match(url.pathname, { ignoreSearch: true });
     if (cached) return cached;
 
     try {
