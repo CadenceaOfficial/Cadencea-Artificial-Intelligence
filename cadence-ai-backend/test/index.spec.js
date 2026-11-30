@@ -1,8 +1,75 @@
 import { env } from "cloudflare:test";
 import { describe, it, expect, vi } from "vitest";
-import worker from "../src";
+import worker, { generateImage, normalizeNvidiaImage } from "../src";
 
 const APP_ORIGIN = "https://cadenceaofficial.github.io";
+
+describe("NVIDIA FLUX image results", () => {
+	it("converts a successful NVIDIA JPEG artifact to a data URI", () => {
+		expect(normalizeNvidiaImage({
+			artifacts: [{ finishReason: "SUCCESS", base64: "/9j/2Q==" }],
+		})).toEqual({ image: "data:image/jpeg;base64,/9j/2Q==" });
+	});
+
+	it("handles filtered and malformed image artifacts", () => {
+		expect(normalizeNvidiaImage({
+			artifacts: [{ finishReason: "CONTENT_FILTERED", base64: "AA==" }],
+		})).toEqual({ failureCode: "SAFETY_BLOCKED" });
+		expect(normalizeNvidiaImage({
+			artifacts: [{ finishReason: "SUCCESS", base64: "not base64!" }],
+		})).toEqual({ failureCode: "NO_IMAGE" });
+	});
+
+	it("sends NVIDIA's supported request using the configured secret", async () => {
+		const fetchMock = vi.fn(async () => Response.json({
+			artifacts: [{ finishReason: "SUCCESS", base64: "/9j/2Q==" }],
+		}));
+		vi.stubGlobal("fetch", fetchMock);
+
+		try {
+			const result = await generateImage(
+				"a simple test image",
+				{ FLUX_API_KEY: "test-nvidia-secret" },
+				new AbortController().signal,
+			);
+
+			expect(result).toEqual({ image: "data:image/jpeg;base64,/9j/2Q==" });
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			const [url, init] = fetchMock.mock.calls[0];
+			expect(url).toBe("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell");
+			expect(init.headers.Authorization).toBe("Bearer test-nvidia-secret");
+			expect(JSON.parse(init.body)).toEqual({
+				prompt: "a simple test image",
+				width: 1024,
+				height: 1024,
+				steps: 4,
+				samples: 1,
+				mode: "base",
+			});
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("reports an invalid NVIDIA key without exposing it", async () => {
+		const fetchMock = vi.fn(async () => new Response(
+			JSON.stringify({ detail: "unauthorized" }),
+			{ status: 401, headers: { "Content-Type": "application/json" } },
+		));
+		vi.stubGlobal("fetch", fetchMock);
+
+		try {
+			const result = await generateImage(
+				"a simple test image",
+				{ FLUX_API_KEY: "test-nvidia-secret" },
+				new AbortController().signal,
+			);
+			expect(result).toEqual({ failureCode: "KEY_INVALID" });
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
 
 describe("Worker request protections", () => {
 	it("serves a health response without exposing credentials", async () => {

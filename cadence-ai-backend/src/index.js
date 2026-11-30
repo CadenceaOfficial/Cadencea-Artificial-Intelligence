@@ -52,7 +52,7 @@ const CHAT_TASK_ROUTES = Object.freeze({
     ["Groq", "llama-3.1-8b-instant"],
   ],
 });
-const FLUX_IMAGE_ENDPOINT = "https://fal.run/fal-ai/flux/schnell";
+const NVIDIA_FLUX_IMAGE_ENDPOINT = "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell";
 const TASK_KEYS = new Set(["auto", ...Object.keys(CHAT_TASK_ROUTES), "image", "transcribe-fast", "transcribe-accurate"]);
 
 let signingKeysCache = null;
@@ -526,96 +526,38 @@ async function transcribeAudio(body, env, requestSignal) {
   }
 }
 
-async function readBinaryBodyWithinLimit(response, maxBytes) {
-  if (!response.body) return new Uint8Array();
-
-  const reader = response.body.getReader();
-  const chunks = [];
-  let byteLength = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      byteLength += value.byteLength;
-      if (byteLength > maxBytes) {
-        await reader.cancel();
-        throw new RangeError("Image response is too large");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
+export function normalizeNvidiaImage(payload) {
+  const artifact = payload?.artifacts?.[0];
+  if (artifact?.finishReason === "CONTENT_FILTERED") {
+    return { failureCode: "SAFETY_BLOCKED" };
+  }
+  if (artifact?.finishReason !== "SUCCESS" || typeof artifact.base64 !== "string") {
+    return { failureCode: "NO_IMAGE" };
   }
 
-  const bytes = new Uint8Array(byteLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
-
-function bytesToBase64(bytes) {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-  }
-  return btoa(binary);
-}
-
-async function normalizeFalImage(image, requestSignal) {
-  const imageValue = typeof image?.url === "string" ? image.url : image?.data_uri;
-  if (typeof imageValue !== "string") return null;
-
-  const dataUriMatch = imageValue.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
-  if (dataUriMatch) {
-    return imageValue.length <= MAX_IMAGE_DATA_URI_CHARS ? imageValue : null;
-  }
-
-  let imageUrl;
-  try {
-    imageUrl = new URL(imageValue);
-  } catch {
-    return null;
-  }
+  const base64 = artifact.base64.trim();
   if (
-    imageUrl.protocol !== "https:" ||
-    !(imageUrl.hostname === "fal.media" || imageUrl.hostname.endsWith(".fal.media"))
+    !base64 ||
+    base64.length > MAX_IMAGE_DATA_URI_CHARS - "data:image/jpeg;base64,".length ||
+    base64.length % 4 === 1 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)
   ) {
-    return null;
+    return { failureCode: "NO_IMAGE" };
   }
 
-  const timeoutSignal = AbortSignal.timeout(IMAGE_PROVIDER_TIMEOUT_MS);
-  const signal = requestSignal
-    ? AbortSignal.any([requestSignal, timeoutSignal])
-    : timeoutSignal;
-  const response = await fetch(imageUrl, { signal });
-  if (!response.ok) {
-    await response.body?.cancel();
-    return null;
-  }
-
-  const mimeType = (response.headers.get("Content-Type") || "").split(";", 1)[0].trim().toLowerCase();
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
-    await response.body?.cancel();
-    return null;
-  }
-
-  const bytes = await readBinaryBodyWithinLimit(response, MAX_PROVIDER_RESPONSE_BYTES);
-  if (!bytes.length) return null;
-  const dataUri = `data:${mimeType};base64,${bytesToBase64(bytes)}`;
-  return dataUri.length <= MAX_IMAGE_DATA_URI_CHARS ? dataUri : null;
+  const image = `data:image/jpeg;base64,${base64}`;
+  return image.length <= MAX_IMAGE_DATA_URI_CHARS
+    ? { image }
+    : { failureCode: "NO_IMAGE" };
 }
 
-async function generateImage(prompt, env, requestSignal) {
-  const configuredKey = String(env.FLUX_API_KEY || "").trim();
+export async function generateImage(prompt, env, requestSignal) {
+  const configuredKey = String(env.NVIDIA_API_KEY || env.FLUX_API_KEY || "").trim();
   const unquotedKey = configuredKey.length >= 2 &&
       ["'", '"'].includes(configuredKey[0]) && configuredKey[0] === configuredKey.at(-1)
     ? configuredKey.slice(1, -1).trim()
     : configuredKey;
-  const apiKey = unquotedKey.replace(/^Key\s+/i, "").trim();
+  const apiKey = unquotedKey.replace(/^Bearer\s+/i, "").trim();
   if (!apiKey) return { failureCode: "NOT_CONFIGURED" };
 
   const failures = [];
@@ -626,25 +568,24 @@ async function generateImage(prompt, env, requestSignal) {
   try {
     if (operationSignal.aborted) throw operationSignal.reason;
     const payload = await postJson(
-      FLUX_IMAGE_ENDPOINT,
+      NVIDIA_FLUX_IMAGE_ENDPOINT,
       {
         method: "POST",
         headers: {
-          Authorization: `Key ${apiKey}`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
-          "X-Fal-Store-IO": "0",
-          "X-Fal-Object-Lifecycle-Preference": JSON.stringify({ expiration_duration_seconds: 3600 }),
+          Accept: "application/json",
         },
         body: JSON.stringify({
           prompt,
-          num_inference_steps: 4,
-          num_images: 1,
-          enable_safety_checker: true,
-          output_format: "jpeg",
-          sync_mode: true,
+          width: 1024,
+          height: 1024,
+          steps: 4,
+          samples: 1,
+          mode: "base",
         }),
       },
-      "fal.ai FLUX image generation",
+      "NVIDIA FLUX.1-schnell image generation",
       operationSignal,
       (status, providerStatus) => {
         failures.push({ status, providerStatus });
@@ -652,14 +593,14 @@ async function generateImage(prompt, env, requestSignal) {
       IMAGE_PROVIDER_TIMEOUT_MS,
     );
 
-    const image = await normalizeFalImage(payload?.images?.[0], operationSignal);
-    if (image) return { image };
+    const normalized = normalizeNvidiaImage(payload);
+    if (normalized.image || normalized.failureCode === "SAFETY_BLOCKED") return normalized;
     failures.push({ providerStatus: "NO_IMAGE_OUTPUT" });
-    console.warn("fal.ai FLUX returned no usable image output");
+    console.warn("NVIDIA FLUX.1-schnell returned no usable image output");
   } catch (error) {
     if (requestSignal?.aborted) throw error;
     failures.push({ errorName: error instanceof Error ? error.name : "unknown" });
-    console.error("fal.ai FLUX image generation failed", error instanceof Error ? error.name : "unknown error");
+    console.error("NVIDIA FLUX.1-schnell image generation failed", error instanceof Error ? error.name : "unknown error");
   }
 
   const statuses = failures.map((failure) => `${failure.status || ""} ${failure.providerStatus || ""}`.toUpperCase());
@@ -687,16 +628,16 @@ async function generateImage(prompt, env, requestSignal) {
 
 function imageGenerationErrorMessage(failureCode) {
   const messages = {
-    NOT_CONFIGURED: "Image generation isn't configured yet. Ask the app owner to add the FLUX_API_KEY secret to the Worker.",
-    KEY_INVALID: "fal.ai didn't authenticate FLUX_API_KEY. Check that it contains the active fal.ai key, without a surrounding quote or the 'Key ' prefix.",
-    KEY_PERMISSION: "fal.ai recognized the key but denied image generation. It needs models:requests:submit access, and fal-ai/flux/schnell must be allowed if the key restricts models.",
-    RATE_LIMITED: "fal.ai is limiting image requests right now. Wait a little and try again.",
-    QUOTA: "The fal.ai account has reached its image usage or credit limit. Check its billing and usage settings.",
-    INVALID_REQUEST: "fal.ai couldn't use that prompt. Try a simpler image description.",
+    NOT_CONFIGURED: "Image generation isn't configured yet. Ask the app owner to add the NVIDIA_API_KEY secret to the Worker.",
+    KEY_INVALID: "NVIDIA didn't authenticate the image API key. Check that Cloudflare has the active NVIDIA key without quotes or a Bearer prefix.",
+    KEY_PERMISSION: "NVIDIA denied access to FLUX.1-schnell. Check that this key is enabled for NVIDIA's hosted model API.",
+    RATE_LIMITED: "NVIDIA is limiting image requests right now. Wait a little and try again.",
+    QUOTA: "The NVIDIA account has reached its image usage limit. Check its usage settings.",
+    INVALID_REQUEST: "NVIDIA couldn't use that image prompt. Try a simpler description.",
     OVERLOADED: "Image generation is temporarily busy. Please try again in a little while.",
     SAFETY_BLOCKED: "The image request couldn't be completed. Try a different description.",
-    NO_IMAGE: "fal.ai returned no image. Please try a different description.",
-    UNAVAILABLE: "The fal.ai image service is unavailable right now. Please try again later.",
+    NO_IMAGE: "NVIDIA returned no image. Please try a different description.",
+    UNAVAILABLE: "The NVIDIA image service is unavailable right now. Please try again later.",
   };
   return messages[failureCode] || messages.UNAVAILABLE;
 }
