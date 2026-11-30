@@ -110,13 +110,13 @@ describe("atomic daily usage quota", () => {
 		const reserve = () => limiter.fetch("https://usage-limiter.internal/v1/quota", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ action: "reserve", bucket: "messages", day }),
+			body: JSON.stringify({ action: "reserve", bucket: "images", day }),
 		});
 
 		const results = await Promise.all(Array.from({ length: 60 }, reserve));
 		const reservations = await Promise.all(results.map((response) => response.json()));
 		const admitted = reservations.filter((result) => result.allowed);
-		expect(admitted).toHaveLength(50);
+		expect(admitted).toHaveLength(2);
 
 		const releasedId = admitted[0].reservationId;
 		const release = await limiter.fetch("https://usage-limiter.internal/v1/quota", {
@@ -124,7 +124,7 @@ describe("atomic daily usage quota", () => {
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
 				action: "release",
-				bucket: "messages",
+				bucket: "images",
 				day,
 				reservationId: releasedId,
 			}),
@@ -138,7 +138,7 @@ describe("atomic daily usage quota", () => {
 		const staleDayResponse = await limiter.fetch("https://usage-limiter.internal/v1/quota", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ action: "reserve", bucket: "messages", day: "2026-11-27" }),
+			body: JSON.stringify({ action: "reserve", bucket: "images", day: "2026-11-27" }),
 		});
 		expect((await staleDayResponse.json()).allowed).toBe(false);
 
@@ -152,7 +152,7 @@ describe("atomic daily usage quota", () => {
 		const response = await limiter.fetch("https://usage-limiter.internal/v1/quota", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ action: "reset", bucket: "messages", day: "2026-11-28" }),
+			body: JSON.stringify({ action: "reset", bucket: "images", day: "2026-11-28" }),
 		});
 
 		expect(response.status).toBe(400);
