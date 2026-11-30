@@ -84,6 +84,7 @@ const chatList = document.getElementById("chatList");
 const storageUsedLabel = document.getElementById("storageUsedLabel");
 const imageDailyUsage = document.getElementById("imageDailyUsage");
 const documentDailyUsage = document.getElementById("documentDailyUsage");
+const imageGenerationUsageLabel = document.getElementById("imageGenerationUsage");
 const imageUploadUsageStatus = document.getElementById("imageUploadUsageStatus");
 const documentUploadUsageStatus = document.getElementById("documentUploadUsageStatus");
 const selectChatsButton = document.getElementById("selectChatsButton");
@@ -199,6 +200,7 @@ function applyDailyUsage(result, userId = currentUserId) {
     dailyUsage = {
         usage: result.usage,
         limits: result.limits || DAILY_USAGE_LIMITS,
+        imageGenerations: result.imageGenerations || null,
         day: result.day || null
     };
     dailyUsageUserId = userId;
@@ -229,6 +231,18 @@ function renderDailyUsage() {
         documentDailyUsage.textContent = count("documents") !== null && count("documents") >= limits.documents
             ? "Documents limit reached"
             : formatCount("documents", "Documents");
+    }
+
+    if (imageGenerationUsageLabel) {
+        const generationUsage = currentUsage?.imageGenerations;
+        const used = Number.isSafeInteger(generationUsage?.used) ? generationUsage.used : null;
+        const limit = Number.isSafeInteger(generationUsage?.limit) ? generationUsage.limit : 2;
+        imageGenerationUsageLabel.textContent = used === null
+            ? `Image gen (48h) —/${limit}`
+            : used >= limit
+                ? "Image gen limit reached"
+                : `Image gen (48h) ${used}/${limit}`;
+        imageGenerationUsageLabel.title = "Two image generations per signed-in Gmail account in each rolling 48-hour window.";
     }
 
     const updateUploadStatus = (element, key, label) => {
@@ -1805,6 +1819,20 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
     const typing = document.createElement("div");
     let responseMessage = null;
     let displayedReply = "";
+    let imageProgressTimer = null;
+    let imageProgressValue = 20;
+    const updateImageProgress = value => {
+        imageProgressValue = Math.max(0, Math.min(100, Math.round(value)));
+        const progressLabel = typing.querySelector(".image-gen-percent");
+        const progressBar = typing.querySelector(".image-gen-progress");
+        const progressFill = typing.querySelector(".image-gen-progress-fill");
+        if (progressLabel) progressLabel.textContent = `${imageProgressValue}% done`;
+        if (progressBar) {
+            progressBar.setAttribute("aria-valuenow", String(imageProgressValue));
+            progressBar.setAttribute("aria-valuetext", `${imageProgressValue}% done`);
+        }
+        if (progressFill) progressFill.style.width = `${imageProgressValue}%`;
+    };
 
     typing.className = "message ai";
 
@@ -1813,9 +1841,27 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         typing.innerHTML = `
             <div class="image-gen-loading-copy">
                 <span class="image-gen-bolt" aria-hidden="true">ϟ</span>
-                <span>Lighting up your image…</span>
+                <div class="image-gen-progress-copy">
+                    <div class="image-gen-progress-heading">
+                        <span>Lighting up your image…</span>
+                        <strong class="image-gen-percent">20% done</strong>
+                    </div>
+                    <div class="image-gen-progress" role="progressbar" aria-label="Approximate image generation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20" aria-valuetext="20% done">
+                        <span class="image-gen-progress-fill"></span>
+                    </div>
+                    <span class="image-gen-progress-note">Estimated progress</span>
+                </div>
             </div>
         `;
+        imageProgressTimer = window.setInterval(() => {
+            if (imageProgressValue >= 92) {
+                window.clearInterval(imageProgressTimer);
+                imageProgressTimer = null;
+                return;
+            }
+            const increment = Math.max(1, Math.ceil((92 - imageProgressValue) * 0.09));
+            updateImageProgress(imageProgressValue + increment);
+        }, 500);
     } else {
         typing.innerHTML = `
             <div class="typing">
@@ -2013,6 +2059,16 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
         }
 
+        if (task === "image") {
+            if (imageProgressTimer !== null) {
+                window.clearInterval(imageProgressTimer);
+                imageProgressTimer = null;
+            }
+            updateImageProgress(100);
+            await new Promise(resolve => window.setTimeout(resolve, 160));
+            if (signal.aborted) throw new DOMException("Response stopped.", "AbortError");
+        }
+
         // -----------------------------
         // REMOVE TYPING INDICATOR
         // -----------------------------
@@ -2041,11 +2097,29 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
         displayedReply = typeMessage(responseMessage, reply);
         if (data.generatedImage) {
+            const imageFrame = document.createElement("div");
+            imageFrame.className = "generated-image-frame";
+
             const generatedImage = document.createElement("img");
             generatedImage.src = data.generatedImage;
             generatedImage.className = "generated-chat-image";
             generatedImage.alt = "Image generated by Cadencea AI";
-            content.appendChild(generatedImage);
+            imageFrame.appendChild(generatedImage);
+
+            const downloadButton = document.createElement("a");
+            downloadButton.href = data.generatedImage;
+            downloadButton.download = `cadei-image-${Date.now()}.jpg`;
+            downloadButton.className = "generated-image-download";
+            downloadButton.setAttribute("aria-label", "Download generated image");
+            downloadButton.title = "Download image";
+            downloadButton.innerHTML = `
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                    <path d="M10 2.75v9m0 0 3.5-3.5M10 11.75 6.5 8.25M3.5 13.25v3h13v-3" />
+                </svg>
+                <span>Download</span>
+            `;
+            imageFrame.appendChild(downloadButton);
+            content.appendChild(imageFrame);
 
             const temporaryNote = document.createElement("small");
             temporaryNote.className = "generated-image-note";
@@ -2108,6 +2182,11 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         );
 
     } finally {
+
+        if (imageProgressTimer !== null) {
+            window.clearInterval(imageProgressTimer);
+            imageProgressTimer = null;
+        }
 
         typing.remove();
 

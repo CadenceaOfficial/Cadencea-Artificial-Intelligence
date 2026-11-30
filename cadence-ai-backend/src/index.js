@@ -13,6 +13,15 @@ const DAILY_LIMITS = Object.freeze({
   documents: 2,
 });
 const DAILY_BUCKETS = Object.keys(DAILY_LIMITS);
+const IMAGE_GENERATION_LIMIT = 2;
+const IMAGE_GENERATION_WINDOW_MS = 48 * 60 * 60 * 1000;
+const IMAGE_GENERATION_RESERVATION_TTL_MS = IMAGE_GENERATION_WINDOW_MS;
+const IMAGE_GENERATION_ACTIONS = new Set([
+  "image-generation-status",
+  "image-generation-reserve",
+  "image-generation-commit",
+  "image-generation-release",
+]);
 const PROVIDER_TIMEOUT_MS = 30_000;
 const IMAGE_PROVIDER_TIMEOUT_MS = 60_000;
 const MAX_SIGNING_KEYS_RESPONSE_BYTES = 128 * 1024;
@@ -758,7 +767,37 @@ async function releaseDailyQuota(env, userId, bucket, day, reservationId) {
 }
 
 async function getDailyUsage(env, userId, day) {
-  return quotaRequest(env, userId, "status", null, day);
+  const dailyUsage = await quotaRequest(env, userId, "status", null, day);
+  const imageGenerations = await quotaRequest(
+    env,
+    userId,
+    "image-generation-status",
+    null,
+    null,
+  ).catch((error) => {
+    console.error("Image generation usage lookup failed", error instanceof Error ? error.name : "unknown error");
+    return null;
+  });
+  return {
+    ...dailyUsage,
+    imageGenerations: imageGenerations?.usage || null,
+  };
+}
+
+async function reserveImageGenerationQuota(env, userId) {
+  return quotaRequest(env, userId, "image-generation-reserve", null, null);
+}
+
+async function commitImageGenerationQuota(env, userId, reservationId) {
+  return quotaRequest(env, userId, "image-generation-commit", null, null, reservationId);
+}
+
+async function releaseImageGenerationQuota(env, userId, reservationId) {
+  try {
+    await quotaRequest(env, userId, "image-generation-release", null, null, reservationId);
+  } catch (error) {
+    console.error("Image generation quota release failed", error instanceof Error ? error.name : "unknown error");
+  }
 }
 
 async function readBodyWithinLimit(request, maxBytes) {
@@ -791,6 +830,45 @@ async function readBodyWithinLimit(request, maxBytes) {
   return new TextDecoder().decode(body);
 }
 
+function activeImageGenerationUsage(stored, now) {
+  const completedCutoff = now - IMAGE_GENERATION_WINDOW_MS;
+  const reservationCutoff = now - IMAGE_GENERATION_RESERVATION_TTL_MS;
+  const completed = Array.isArray(stored?.completed)
+    ? stored.completed.filter((entry) =>
+      entry &&
+      typeof entry.id === "string" &&
+      Number.isSafeInteger(entry.completedAt) &&
+      entry.completedAt > completedCutoff,
+    )
+    : [];
+  const reservations = Array.isArray(stored?.reservations)
+    ? stored.reservations.filter((entry) =>
+      entry &&
+      typeof entry.id === "string" &&
+      Number.isSafeInteger(entry.reservedAt) &&
+      entry.reservedAt > reservationCutoff,
+    )
+    : [];
+  return { completed, reservations };
+}
+
+function imageGenerationUsageSummary(state) {
+  const used = state.completed.length + state.reservations.length;
+  const oldestCompletion = state.completed.reduce(
+    (oldest, entry) => Math.min(oldest, entry.completedAt),
+    Number.POSITIVE_INFINITY,
+  );
+  return {
+    used,
+    limit: IMAGE_GENERATION_LIMIT,
+    remaining: Math.max(0, IMAGE_GENERATION_LIMIT - used),
+    windowHours: 48,
+    resetAt: Number.isFinite(oldestCompletion)
+      ? oldestCompletion + IMAGE_GENERATION_WINDOW_MS
+      : null,
+  };
+}
+
 export class UsageLimiter {
   constructor(state) {
     this.state = state;
@@ -809,6 +887,62 @@ export class UsageLimiter {
     }
 
     const { action, bucket, day, reservationId } = input || {};
+    if (IMAGE_GENERATION_ACTIONS.has(action)) {
+      const actionNeedsReservation = [
+        "image-generation-commit",
+        "image-generation-release",
+      ].includes(action);
+      if (actionNeedsReservation
+        ? (typeof reservationId !== "string" || reservationId.length === 0 || reservationId.length > 64)
+        : reservationId !== undefined) {
+        return new Response("Invalid request", { status: 400 });
+      }
+
+      const now = Date.now();
+      const result = await this.state.storage.transaction(async (transaction) => {
+        const usageKey = "image-generation-usage";
+        const state = activeImageGenerationUsage(
+          await transaction.get(usageKey),
+          now,
+        );
+
+        if (action === "image-generation-status") {
+          await transaction.put(usageKey, state);
+          return { usage: imageGenerationUsageSummary(state) };
+        }
+
+        if (action === "image-generation-reserve") {
+          if (state.completed.length + state.reservations.length >= IMAGE_GENERATION_LIMIT) {
+            await transaction.put(usageKey, state);
+            return { allowed: false, usage: imageGenerationUsageSummary(state) };
+          }
+          const id = crypto.randomUUID();
+          state.reservations.push({ id, reservedAt: now });
+          await transaction.put(usageKey, state);
+          return {
+            allowed: true,
+            reservationId: id,
+            usage: imageGenerationUsageSummary(state),
+          };
+        }
+
+        if (action === "image-generation-commit") {
+          const reservationIndex = state.reservations.findIndex((entry) => entry.id === reservationId);
+          if (reservationIndex !== -1) state.reservations.splice(reservationIndex, 1);
+          if (!state.completed.some((entry) => entry.id === reservationId)) {
+            state.completed.push({ id: reservationId, completedAt: now });
+          }
+        } else {
+          state.reservations = state.reservations.filter((entry) => entry.id !== reservationId);
+        }
+
+        await transaction.put(usageKey, state);
+        return { ok: true, usage: imageGenerationUsageSummary(state) };
+      });
+
+      return Response.json(result, { headers: { "Cache-Control": "no-store" } });
+    }
+
     const isStatusRequest = action === "status";
     if (
       !["reserve", "commit", "release", "status"].includes(action) ||
@@ -1056,23 +1190,79 @@ export default {
       if (body.task !== "image" || !prompt || prompt.length > 4_000) {
         return jsonResponse({ error: "Enter an image prompt up to 4,000 characters" }, 400, origin, allowedOrigins);
       }
+
+      let generationReservation;
+      try {
+        generationReservation = await reserveImageGenerationQuota(env, userId);
+      } catch (error) {
+        console.error("Image generation quota reservation failed", error instanceof Error ? error.name : "unknown error");
+        return jsonResponse(
+          { error: "Image generation usage tracking is temporarily unavailable. Please try again shortly." },
+          503,
+          origin,
+          allowedOrigins,
+        );
+      }
+
+      if (!generationReservation.allowed) {
+        const today = new Date().toISOString().slice(0, 10);
+        const usage = await getDailyUsage(env, userId, today).catch(() => null);
+        if (usage && generationReservation.usage) {
+          usage.imageGenerations = generationReservation.usage;
+        }
+        return jsonResponse(
+          {
+            error: "You've reached the limit of 2 image generations per Gmail account every 48 hours. Try again when one becomes available.",
+            usage,
+          },
+          429,
+          origin,
+          allowedOrigins,
+        );
+      }
+
       try {
         const generated = await generateImage(prompt, env, request.signal);
         if (!generated?.image) {
+          await releaseImageGenerationQuota(env, userId, generationReservation.reservationId);
+          const today = new Date().toISOString().slice(0, 10);
+          const usage = await getDailyUsage(env, userId, today).catch(() => null);
           return jsonResponse({
             error: imageGenerationErrorMessage(generated?.failureCode),
+            usage,
           }, 502, origin, allowedOrigins);
         }
+
+        let generationUsage = generationReservation.usage;
+        try {
+          const committed = await commitImageGenerationQuota(
+            env,
+            userId,
+            generationReservation.reservationId,
+          );
+          generationUsage = committed.usage || generationUsage;
+        } catch (error) {
+          // The reservation remains counted for the full 48-hour window if commit fails.
+          console.error("Image generation quota commit failed", error instanceof Error ? error.name : "unknown error");
+        }
+
+        const today = new Date().toISOString().slice(0, 10);
+        const usage = await getDailyUsage(env, userId, today).catch(() => null);
+        if (usage && generationUsage) usage.imageGenerations = generationUsage;
         return jsonResponse({
           reply: generated.text || "Here’s your image.",
           generatedImage: generated.image,
+          usage,
         }, 200, origin, allowedOrigins);
       } catch (error) {
+        await releaseImageGenerationQuota(env, userId, generationReservation.reservationId);
         if (request.signal.aborted) {
           return new Response(null, { status: 499, headers: responseHeaders(origin, allowedOrigins) });
         }
         console.error("Image generation failed", error instanceof Error ? error.name : "unknown error");
-        return jsonResponse({ error: "Image generation is temporarily unavailable" }, 502, origin, allowedOrigins);
+        const today = new Date().toISOString().slice(0, 10);
+        const usage = await getDailyUsage(env, userId, today).catch(() => null);
+        return jsonResponse({ error: "Image generation is temporarily unavailable", usage }, 502, origin, allowedOrigins);
       }
     }
 

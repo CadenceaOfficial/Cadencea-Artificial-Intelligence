@@ -226,3 +226,60 @@ describe("atomic daily usage quota", () => {
 		await response.text();
 	});
 });
+
+describe("rolling image generation quota", () => {
+	it("limits simultaneous generation requests atomically per account", async () => {
+		const userId = `parallel-image-generation-test-${crypto.randomUUID()}`;
+		const limiter = env.LIMITER.get(env.LIMITER.idFromName(userId));
+		const results = await Promise.all(Array.from({ length: 16 }, () => limiter.fetch(
+			"https://usage-limiter.internal/v1/quota",
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ action: "image-generation-reserve" }),
+			},
+		)));
+		const reservations = await Promise.all(results.map((response) => response.json()));
+		expect(reservations.filter((result) => result.allowed)).toHaveLength(2);
+		expect(reservations.filter((result) => !result.allowed)).toHaveLength(14);
+	});
+
+	it("allows two per account, releases failed attempts, and expires usage after 48 hours", async () => {
+		const originalNow = Date.now();
+		vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
+		const userId = `image-generation-test-${crypto.randomUUID()}`;
+		const limiter = env.LIMITER.get(env.LIMITER.idFromName(userId));
+		const request = (action, reservationId) => limiter.fetch("https://usage-limiter.internal/v1/quota", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ action, reservationId }),
+		});
+
+		try {
+			const first = await request("image-generation-reserve");
+			const firstResult = await first.json();
+			const second = await request("image-generation-reserve");
+			const secondResult = await second.json();
+			const denied = await request("image-generation-reserve");
+			expect(firstResult.allowed).toBe(true);
+			expect(secondResult.allowed).toBe(true);
+			expect((await denied.json()).allowed).toBe(false);
+
+			await request("image-generation-release", firstResult.reservationId);
+			const third = await request("image-generation-reserve");
+			const thirdResult = await third.json();
+			expect(thirdResult.allowed).toBe(true);
+
+			await request("image-generation-commit", secondResult.reservationId);
+			await request("image-generation-commit", thirdResult.reservationId);
+			const stillLimited = await request("image-generation-status");
+			expect((await stillLimited.json()).usage).toMatchObject({ used: 2, limit: 2, remaining: 0 });
+
+			vi.setSystemTime(new Date(Date.now() + 48 * 60 * 60 * 1000 + 1));
+			const expired = await request("image-generation-status");
+			expect((await expired.json()).usage).toMatchObject({ used: 0, limit: 2, remaining: 2 });
+		} finally {
+			vi.setSystemTime(new Date(originalNow));
+		}
+	});
+});
