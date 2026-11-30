@@ -640,7 +640,13 @@ async function cancelFalQueueRequest(cancelUrl, apiKey) {
 }
 
 async function generateImage(prompt, env, requestSignal) {
-  if (!env.FLUX_API_KEY) return { failureCode: "NOT_CONFIGURED" };
+  const configuredKey = String(env.FLUX_API_KEY || "").trim();
+  const unquotedKey = configuredKey.length >= 2 &&
+      ["'", '"'].includes(configuredKey[0]) && configuredKey[0] === configuredKey.at(-1)
+    ? configuredKey.slice(1, -1).trim()
+    : configuredKey;
+  const apiKey = unquotedKey.replace(/^Key\s+/i, "").trim();
+  if (!apiKey) return { failureCode: "NOT_CONFIGURED" };
 
   const failures = [];
   let cancelUrl = null;
@@ -655,7 +661,7 @@ async function generateImage(prompt, env, requestSignal) {
       {
         method: "POST",
         headers: {
-          Authorization: `Key ${env.FLUX_API_KEY}`,
+          Authorization: `Key ${apiKey}`,
           "Content-Type": "application/json",
           "X-Fal-Store-IO": "0",
           "X-Fal-Object-Lifecycle-Preference": JSON.stringify({ expiration_duration_seconds: 3600 }),
@@ -705,7 +711,7 @@ async function generateImage(prompt, env, requestSignal) {
         statusUrl,
         {
           method: "GET",
-          headers: { Authorization: `Key ${env.FLUX_API_KEY}` },
+          headers: { Authorization: `Key ${apiKey}` },
         },
         "fal.ai FLUX queue status",
         operationSignal,
@@ -714,7 +720,7 @@ async function generateImage(prompt, env, requestSignal) {
       );
       if (!nextStatus) {
         failures.push({ providerStatus: "QUEUE_STATUS_FAILED" });
-        await cancelFalQueueRequest(cancelUrl, env.FLUX_API_KEY);
+        await cancelFalQueueRequest(cancelUrl, apiKey);
         break;
       }
       status = nextStatus;
@@ -730,7 +736,7 @@ async function generateImage(prompt, env, requestSignal) {
         responseUrl,
         {
           method: "GET",
-          headers: { Authorization: `Key ${env.FLUX_API_KEY}` },
+          headers: { Authorization: `Key ${apiKey}` },
         },
         "fal.ai FLUX result",
         operationSignal,
@@ -744,7 +750,7 @@ async function generateImage(prompt, env, requestSignal) {
     console.warn("fal.ai FLUX returned no usable image output");
   } catch (error) {
     if (cancelUrl) {
-      await cancelFalQueueRequest(cancelUrl, env.FLUX_API_KEY);
+      await cancelFalQueueRequest(cancelUrl, apiKey);
     }
     if (requestSignal?.aborted) throw error;
     failures.push({ errorName: error instanceof Error ? error.name : "unknown" });
@@ -753,8 +759,10 @@ async function generateImage(prompt, env, requestSignal) {
 
   const statuses = failures.map((failure) => `${failure.status || ""} ${failure.providerStatus || ""}`.toUpperCase());
   let failureCode = "UNAVAILABLE";
-  if (statuses.some((value) => /401|403|UNAUTHENTICATED|UNAUTHORIZED|PERMISSION|AUTHENTICATION/.test(value))) {
-    failureCode = "ACCESS";
+  if (statuses.some((value) => /401|UNAUTHENTICATED|UNAUTHORIZED|INVALID_API_KEY|AUTHENTICATION/.test(value))) {
+    failureCode = "KEY_INVALID";
+  } else if (statuses.some((value) => /403|FORBIDDEN|PERMISSION|INSUFFICIENT_SCOPE|MODEL_NOT_ALLOWED/.test(value))) {
+    failureCode = "KEY_PERMISSION";
   } else if (statuses.some((value) => /402|INSUFFICIENT_CREDITS|PAYMENT_REQUIRED|QUOTA|CREDIT/.test(value))) {
     failureCode = "QUOTA";
   } else if (statuses.some((value) => /429|RATE_LIMIT|CONCURRENT_REQUEST/.test(value))) {
@@ -775,7 +783,8 @@ async function generateImage(prompt, env, requestSignal) {
 function imageGenerationErrorMessage(failureCode) {
   const messages = {
     NOT_CONFIGURED: "Image generation isn't configured yet. Ask the app owner to add the FLUX_API_KEY secret to the Worker.",
-    ACCESS: "fal.ai rejected image access. Check that FLUX_API_KEY is valid and enabled for FLUX.1-schnell.",
+    KEY_INVALID: "fal.ai didn't authenticate FLUX_API_KEY. Check that it contains the active fal.ai key, without a surrounding quote or the 'Key ' prefix.",
+    KEY_PERMISSION: "fal.ai recognized the key but denied this operation. It needs models:requests:submit and models:requests:read access, and fal-ai/flux/schnell must be allowed if the key restricts models.",
     RATE_LIMITED: "fal.ai is limiting image requests right now. Wait a little and try again.",
     QUOTA: "The fal.ai account has reached its image usage or credit limit. Check its billing and usage settings.",
     INVALID_REQUEST: "fal.ai couldn't use that prompt. Try a simpler image description.",
