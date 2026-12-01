@@ -700,14 +700,12 @@ export async function generateImage(prompt, env, requestSignal) {
     timeoutMs: FALLBACK_IMAGE_PROVIDER_TIMEOUT_MS,
     requestSignal,
     requestBody: {
-      mode: "Image Generation",
       prompt,
       width: 1024,
       height: 1024,
       cfg_scale: 3.5,
       image: null,
       samples: 1,
-      seed: 0,
       steps: 50,
     },
   });
