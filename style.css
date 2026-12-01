@@ -4355,3 +4355,87 @@ body .app > footer .login-notice button {
         opacity: 1;
     }
 }
+
+/* Keep popup sections on one shared left edge, on either docked side. */
+.sidebar.sidebar.is-open .sidebar-handle,
+.sidebar.sidebar:hover .sidebar-handle,
+.sidebar.sidebar:focus-within .sidebar-handle {
+    width: 18px;
+}
+
+.sidebar .sidebar-content {
+    left: 18px;
+    right: 0;
+    padding: 16px 14px 12px;
+    align-items: stretch;
+}
+
+.sidebar[data-mobile-side="right"] .sidebar-content {
+    right: 18px;
+    left: 0;
+}
+
+.sidebar .sidebar-content > *,
+.sidebar .chat-list-heading-row,
+.sidebar .chat-selection-toolbar,
+.sidebar .chat-list,
+.sidebar .chat-list-row,
+.sidebar .sidebar-actions {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    align-self: stretch;
+    text-align: left;
+}
+
+.sidebar .sidebar-account {
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.sidebar .sidebar-usage {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.sidebar .sidebar-section-heading {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.sidebar .sidebar-usage-heading,
+.sidebar .sidebar-storage-labels {
+    justify-content: flex-start;
+    text-align: left;
+}
+
+.sidebar .chat-list-heading-row,
+.sidebar .chat-selection-toolbar,
+.sidebar .chat-list-row {
+    justify-content: flex-start;
+}
+
+.sidebar .chat-list {
+    align-items: stretch;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.sidebar .chat-list-select {
+    margin-left: 0;
+}
+
+.sidebar .chat-list-item,
+.sidebar .sidebar-new-chat,
+.sidebar .sidebar-action {
+    align-items: flex-start;
+    justify-content: flex-start;
+    text-align: left;
+}
+
+.sidebar .sidebar-settings-panel {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    text-align: left;
+}
