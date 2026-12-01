@@ -4478,6 +4478,7 @@ body:not(.dark) {
     --user: #e8f8f2;
     --orange-glow: rgba(40, 122, 116, .14);
     --highlight: #fff8b0;
+    --mirage-white: #f7faf8;
     --shadow: 0 15px 45px rgba(24, 77, 72, .12);
 }
 
@@ -4489,9 +4490,12 @@ body:not(.dark) {
 
 .app > header,
 body:not(.dark) .app > header {
-    background: #287a74 !important;
+    background: linear-gradient(112deg, rgba(40, 122, 116, .94), rgba(85, 169, 160, .9)) !important;
     color: #fff;
-    box-shadow: 0 5px 18px rgba(24, 77, 72, .14);
+    border-bottom: 1px solid rgba(255, 255, 255, .3) !important;
+    box-shadow: 0 7px 22px rgba(24, 77, 72, .16), inset 0 1px 0 rgba(255, 255, 255, .16);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
 }
 
 .app > header .brand h1,
@@ -4508,7 +4512,7 @@ body:not(.dark) .app > header {
 
 #chat,
 body:not(.dark) #chat {
-    background: #fff !important;
+    background: var(--mirage-white) !important;
     color: #163e3b;
 }
 
@@ -4587,12 +4591,13 @@ body:not(.dark) .app > footer {
 }
 
 .sidebar.sidebar.is-open,
-.sidebar.sidebar:hover,
-.sidebar.sidebar:focus-within {
-    border-color: rgba(40, 122, 116, .2) !important;
-    background: #f3fbf8 !important;
+.sidebar.sidebar:hover {
+    border-color: rgba(255, 255, 255, .68) !important;
+    background: linear-gradient(145deg, rgba(255, 255, 255, .84), rgba(174, 238, 211, .72)) !important;
     color: #163e3b !important;
-    box-shadow: 0 14px 40px rgba(24, 77, 72, .16) !important;
+    box-shadow: 0 14px 40px rgba(24, 77, 72, .16), inset 0 1px 0 rgba(255, 255, 255, .8) !important;
+    backdrop-filter: blur(18px) saturate(155%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(155%) !important;
 }
 
 .sidebar.sidebar.is-open .sidebar-content,
@@ -4611,7 +4616,7 @@ body:not(.dark) .app > footer {
 }
 
 .sidebar-handle-line {
-    background: #287a74 !important;
+    background: linear-gradient(180deg, #55a9a0, #287a74 52%, #55a9a0) !important;
 }
 
 .sidebar .sidebar-new-chat,
@@ -4770,4 +4775,47 @@ body:not(.dark) .app > footer {
     border-color: #287a74 !important;
     background: linear-gradient(135deg, #287a74, #55a9a0) !important;
     box-shadow: 0 0 0 5px rgba(85, 169, 160, .16), 0 0 26px rgba(85, 169, 160, .48) !important;
+}
+
+/* Glass surface for the floating rail on touch and pointer devices. */
+.sidebar.sidebar:not(.is-open):not(:hover),
+.sidebar.sidebar[data-dragging="true"] {
+    border: 1px solid rgba(255, 255, 255, .7) !important;
+    border-radius: 999px !important;
+    background: linear-gradient(145deg, rgba(255, 255, 255, .62), rgba(174, 238, 211, .4)) !important;
+    box-shadow: 0 8px 26px rgba(24, 77, 72, .14), inset 0 1px 0 rgba(255, 255, 255, .84) !important;
+    backdrop-filter: blur(16px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
+}
+
+.sidebar.sidebar[data-dragging="true"] .sidebar-handle {
+    width: 56px !important;
+}
+
+/* A focused but closed rail stays compact until it is activated. */
+.sidebar.sidebar:not(.is-open):not(:hover):focus-within {
+    width: 56px !important;
+    height: 126px !important;
+}
+
+.sidebar.sidebar:not(.is-open):not(:hover):focus-within .sidebar-content {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transform: translateX(-7px) !important;
+}
+
+/* Touch browsers can keep :hover/:focus-within active after a tap. */
+@media (hover: none), (pointer: coarse) {
+    .sidebar.sidebar:not(.is-open) {
+        width: 56px !important;
+        height: 126px !important;
+    }
+
+    .sidebar.sidebar:not(.is-open) .sidebar-content {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        transform: translateX(-7px) !important;
+    }
 }

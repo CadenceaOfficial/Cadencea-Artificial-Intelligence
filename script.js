@@ -553,7 +553,7 @@ function initializeMovableSidebar() {
         window.clearTimeout(suppressClickTimer);
         suppressClickTimer = window.setTimeout(() => {
             suppressNextClick = false;
-        }, 500);
+        }, 200);
     };
 
     const finishPointerDrag = event => {
@@ -586,13 +586,25 @@ function initializeMovableSidebar() {
         if (sidebar.classList.contains("is-open")) return;
         if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
 
-        const handleBounds = sidebarToggle.getBoundingClientRect();
+        // Measure the compact rail even if hover has expanded the panel. This
+        // keeps a drag from jumping toward the middle of the expanded panel.
+        const previousDraggingState = sidebar.dataset.dragging;
+        sidebar.dataset.dragging = "true";
+        const railBounds = sidebar.getBoundingClientRect();
+        if (previousDraggingState === undefined) {
+            delete sidebar.dataset.dragging;
+        } else {
+            sidebar.dataset.dragging = previousDraggingState;
+        }
+
+        const rawOffsetY = event.clientY - railBounds.top;
         pointerDrag = {
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
-            offsetX: event.clientX - handleBounds.left,
-            offsetY: event.clientY - handleBounds.top,
+            offsetX: Math.min(55, Math.max(0, event.clientX - railBounds.left)),
+            offsetY: rawOffsetY >= 0 && rawOffsetY <= 126 ? rawOffsetY : 63,
+            dragThreshold: event.pointerType === "touch" ? 14 : 8,
             didMove: false
         };
 
@@ -608,7 +620,7 @@ function initializeMovableSidebar() {
 
         const deltaX = event.clientX - pointerDrag.startX;
         const deltaY = event.clientY - pointerDrag.startY;
-        if (!pointerDrag.didMove && Math.hypot(deltaX, deltaY) < 7) return;
+        if (!pointerDrag.didMove && Math.hypot(deltaX, deltaY) < pointerDrag.dragThreshold) return;
 
         if (!pointerDrag.didMove) {
             pointerDrag.didMove = true;
@@ -632,6 +644,7 @@ function initializeMovableSidebar() {
 
     sidebarToggle.addEventListener("pointerup", finishPointerDrag);
     sidebarToggle.addEventListener("pointercancel", finishPointerDrag);
+    sidebarToggle.addEventListener("lostpointercapture", finishPointerDrag);
     sidebarToggle.addEventListener("click", suppressDragClick, true);
 
     applySavedPosition();
