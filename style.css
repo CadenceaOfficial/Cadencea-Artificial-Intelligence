@@ -4428,15 +4428,35 @@ body .app > footer .login-notice button {
 .sidebar .chat-list-item,
 .sidebar .sidebar-new-chat,
 .sidebar .sidebar-action {
-    align-items: flex-start;
     justify-content: flex-start;
     text-align: left;
+}
+
+.sidebar .chat-list-item {
+    align-items: flex-start;
+}
+
+.sidebar .sidebar-new-chat,
+.sidebar .sidebar-action {
+    align-items: center;
 }
 
 .sidebar .sidebar-settings-panel {
     width: 100%;
     margin-left: 0;
     margin-right: 0;
+    text-align: left;
+}
+
+.sidebar .sidebar-settings-panel label {
+    width: 100%;
+    text-align: left;
+}
+
+.sidebar .sidebar-settings-panel input,
+.sidebar .sidebar-settings-panel textarea,
+.sidebar .sidebar-settings-panel button {
+    width: 100%;
     text-align: left;
 }
 
