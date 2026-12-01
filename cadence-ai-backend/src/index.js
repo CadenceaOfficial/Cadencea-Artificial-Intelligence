@@ -330,6 +330,18 @@ async function postJson(url, init, providerName, requestSignal, onHttpFailure = 
         || errorBody?.error_type
         || errorBody?.type;
       if (typeof status === "string" || Number.isFinite(status)) providerStatus = String(status);
+      if (Array.isArray(errorBody?.detail)) {
+        const validationDetails = errorBody.detail.slice(0, 3).map((detail) => {
+          const path = Array.isArray(detail?.loc)
+            ? detail.loc.filter((part) => typeof part === "string" || Number.isInteger(part)).join(".")
+            : "";
+          const type = typeof detail?.type === "string" ? detail.type : "";
+          return [path, type].filter(Boolean).join(":");
+        }).filter(Boolean);
+        if (validationDetails.length) {
+          providerStatus = [providerStatus, "validation " + validationDetails.join(",")].filter(Boolean).join("; ");
+        }
+      }
     } catch {
       await response.body?.cancel();
     }
