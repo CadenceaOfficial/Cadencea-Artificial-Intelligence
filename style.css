@@ -4780,10 +4780,10 @@ body:not(.dark) .app > footer {
 /* Glass surface for the floating rail on touch and pointer devices. */
 .sidebar.sidebar:not(.is-open):not(:hover),
 .sidebar.sidebar[data-dragging="true"] {
-    border: 1px solid rgba(255, 255, 255, .7) !important;
+    border: 0 !important;
     border-radius: 999px !important;
     background: linear-gradient(145deg, rgba(255, 255, 255, .62), rgba(174, 238, 211, .4)) !important;
-    box-shadow: 0 8px 26px rgba(24, 77, 72, .14), inset 0 1px 0 rgba(255, 255, 255, .84) !important;
+    box-shadow: 0 8px 26px rgba(24, 77, 72, .14) !important;
     backdrop-filter: blur(16px) saturate(150%) !important;
     -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
 }
