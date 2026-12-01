@@ -34,58 +34,10 @@
 
 </head>
 
-<body class="dark">
+<body>
 
     <!-- Background -->
     <div class="background"></div>
-
-    <!-- Login Modal -->
-    <div class="welcome-overlay" id="welcome">
-
-        <div class="welcome-box">
-
-            <div class="welcome-icon">
-                <img
-                    src="https://github.com/CadenceaOfficial/Cadencea-Artificial-Intelligence/blob/main/image.png?raw=true"
-                    alt="Cadencea AI Logo">
-            </div>
-
-            <div class="welcome-label">WELCOME TO</div>
-
-            <h2>Cadencea <span>AI</span></h2>
-
-            <p>
-                Your intelligent companion for learning,
-                creating and exploring new possibilities.
-            </p>
-
-            <button id="googleLogin" type="button">
-
-                <img
-                    src="https://github.com/CadenceaOfficial/Cadencea-Artificial-Intelligence/blob/main/GOOGLE%20TRANSPARENT%20ICON.webp?raw=true"
-                    alt="Google"
-                    width="21"
-                    height="21">
-
-                Continue with Google
-
-            </button>
-
-            <div class="login-note">
-                Secure authentication powered by Google
-            </div>
-
-            <button id="installAppButton" class="install-app-button" type="button" hidden>
-                <span aria-hidden="true">＋</span>
-                Install Cadei
-            </button>
-            <p id="installAppHelp" class="install-app-help" hidden>
-                To add Cadei to your Home Screen, open the Share menu and choose “Add to Home Screen.”
-            </p>
-
-        </div>
-
-    </div>
 
     <aside class="sidebar" id="sidebar" aria-label="Account and chat navigation">
         <button
@@ -102,8 +54,8 @@
                 <img id="sidebarAvatar" alt="" hidden>
                 <span id="sidebarAvatarFallback" class="sidebar-avatar-fallback">U</span>
                 <div class="sidebar-account-copy">
-                    <strong id="sidebarUserName">Your account</strong>
-                    <span id="sidebarUserEmail">Sign in to sync your chats</span>
+                    <strong id="sidebarUserName">Guest session</strong>
+                    <span id="sidebarUserEmail">Chats are temporary</span>
                 </div>
             </div>
 
@@ -114,17 +66,16 @@
 
             <section class="sidebar-usage" aria-label="Chat storage and daily upload usage">
                 <div class="sidebar-usage-heading">
-                    <strong>Stored chat text</strong>
+                    <strong>Chat text in memory</strong>
                     <span id="storageUsedLabel">0 B estimated</span>
                 </div>
                 <p id="storageUsageMessage" class="sidebar-usage-note">
-                    Approximate size for the chats currently loaded here. Images are temporary.
+                    Guest chats clear when you refresh. Signed-in chats sync to your account; uploads stay temporary.
                 </p>
                 <div class="sidebar-daily-usage" aria-label="Daily usage">
                     <span>Today</span>
                     <span id="imageDailyUsage">Images —/2</span>
                     <span id="documentDailyUsage">Documents —/2</span>
-                    <span id="imageGenerationUsage">Image gen (48h) —/2</span>
                 </div>
             </section>
 
@@ -151,10 +102,30 @@
                     Settings
                 </button>
                 <div class="sidebar-settings-panel" id="settingsPanel" hidden>
-                    <span>Appearance</span>
-                    <button class="sidebar-theme-toggle" id="sidebarThemeToggle" type="button">Dark mode</button>
+                    <div id="userSettingsFields" hidden>
+                        <label for="profileName">Name</label>
+                        <input id="profileName" maxlength="120" autocomplete="name" placeholder="What should Cadei call you?">
+                        <label for="profileAbout">About me</label>
+                        <textarea id="profileAbout" maxlength="3000" rows="3" placeholder="Things you want Cadei to know about you"></textarea>
+                        <label for="customInstructions">Response instructions</label>
+                        <textarea id="customInstructions" maxlength="4000" rows="4" placeholder="How should Cadei respond? These stay below system instructions."></textarea>
+                        <button id="saveUserSettings" class="sidebar-theme-toggle" type="button">Save my settings</button>
+                        <small class="user-settings-storage-note">Saved on this device for the signed-in account.</small>
+                    </div>
+                    <p id="userSettingsGuestNote">Sign in to save a profile and response instructions for this account.</p>
+                    <button id="installAppButton" class="install-app-button" type="button" hidden>
+                        <span aria-hidden="true">＋</span>
+                        Install Cadei
+                    </button>
+                    <p id="installAppHelp" class="install-app-help" hidden>
+                        To add Cadei to your Home Screen, open the Share menu and choose “Add to Home Screen.”
+                    </p>
                 </div>
-                <button class="sidebar-action sidebar-logout" id="logoutButton" type="button">
+                <button class="sidebar-action" id="switchAccountButton" type="button" hidden>
+                    <span class="sidebar-action-icon" aria-hidden="true">⇄</span>
+                    Switch account
+                </button>
+                <button class="sidebar-action sidebar-logout" id="logoutButton" type="button" hidden>
                     <span class="sidebar-action-icon" aria-hidden="true">↪</span>
                     Log out
                 </button>
@@ -181,12 +152,14 @@
 
             <div class="header-right">
 
-                <button id="themeToggle" type="button" aria-label="Toggle theme">
-                    ☀️
+                <button id="googleLogin" class="header-login-button" type="button">
+                    Sign in
                 </button>
 
                 <div class="profile">
-                    <img id="userPhoto" src="" alt="Profile">
+                    <button id="userProfileButton" type="button" aria-label="Open account menu" hidden>
+                        <img id="userPhoto" src="" alt="Profile">
+                    </button>
                 </div>
 
             </div>
@@ -212,6 +185,10 @@
 
         <!-- Message Composer -->
         <footer>
+
+            <div id="loginNotice" class="login-notice" role="note">
+                Guest chats aren’t saved; anonymous upload counts are kept for daily limits. <button id="loginPromptButton" type="button">Sign in to save chats</button>
+            </div>
 
             <!-- Image Preview -->
             <div id="imagePreview"></div>
@@ -273,8 +250,8 @@
                         </div>
 
                         <div class="attachment-usage-status" aria-live="polite">
-                            <span id="imageUploadUsageStatus">Images: sign in to check today’s limit.</span>
-                            <span id="documentUploadUsageStatus">Documents: sign in to check today’s limit.</span>
+                            <span id="imageUploadUsageStatus">Today’s image upload usage is loading…</span>
+                            <span id="documentUploadUsageStatus">Today’s document upload usage is loading…</span>
                             <span>Audio transcription supports files up to 4 MB.</span>
                         </div>
                     </div>

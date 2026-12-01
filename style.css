@@ -34,6 +34,22 @@
 
 }
 
+body:not(.dark) {
+    --bg: #ffffff;
+    --surface: #f7f3ef;
+    --surface-2: #eee5de;
+    --surface-3: #e4d6cb;
+    --text: #241a16;
+    --text-light: #75675f;
+    --border: rgba(73, 48, 37, .14);
+    --accent: #6b4533;
+    --accent2: #8b614b;
+    --assistant: #ffffff;
+    --user: #f2e8e1;
+    --orange-glow: rgba(73, 48, 37, .1);
+    --shadow: 0 15px 45px rgba(48, 33, 25, .13);
+}
+
 
 /* LIGHT THEME */
 
@@ -1153,7 +1169,7 @@ body:not(.dark) footer {
 
 }
 
-bbody:not(.dark) .input-container {
+body:not(.dark) .input-container {
 
     background: #ffffff;
 
@@ -3201,6 +3217,8 @@ body:not(.dark) textarea {
 }
 
 .sidebar-settings-panel {
+    max-height: 48dvh;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -3365,6 +3383,282 @@ body:not(.dark) textarea {
     .sidebar-content {
         padding-top: 16px;
         padding-bottom: 12px;
+    }
+}
+
+/* Fixed light chat theme with a coffee header and composer. */
+:root {
+    --bg: #ffffff;
+    --surface: #f7f3ef;
+    --surface-2: #eee5de;
+    --surface-3: #e4d6cb;
+    --text: #241a16;
+    --text-light: #75675f;
+    --border: rgba(73, 48, 37, .14);
+    --accent: #6b4533;
+    --accent2: #8b614b;
+    --assistant: #ffffff;
+    --user: #f2e8e1;
+    --orange-glow: rgba(73, 48, 37, .1);
+    --shadow: 0 15px 45px rgba(48, 33, 25, .13);
+}
+
+body,
+body:not(.dark) {
+    background: #fff;
+    color: #241a16;
+}
+
+.background { display: none; }
+
+.app > header {
+    color: #fffaf6;
+    background: #493025;
+    border: 0;
+    box-shadow: 0 5px 18px rgba(37, 22, 15, .12);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.app > header .brand h1,
+.app > header .brand p { color: #fffaf6; }
+
+.header-login-button {
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid rgba(255, 250, 246, .35);
+    border-radius: 999px;
+    background: rgba(255, 250, 246, .12);
+    color: #fffaf6;
+    font-weight: 650;
+}
+
+.header-login-button:hover { background: rgba(255, 250, 246, .2); }
+
+.profile > button {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.profile > button[hidden] { display: none; }
+
+#chat {
+    background: #fff;
+    color: #241a16;
+}
+
+.message.ai {
+    background: #fff;
+    color: #241a16;
+    border-color: rgba(73, 48, 37, .12);
+}
+
+.message.user {
+    background: #f2e8e1;
+    color: #241a16;
+    border-color: rgba(73, 48, 37, .12);
+}
+
+footer {
+    background: #493025;
+    color: #fffaf6;
+    border: 0;
+    box-shadow: 0 -6px 22px rgba(37, 22, 15, .08);
+}
+
+.input-container {
+    background: #493025;
+    border: 1px solid rgba(255, 250, 246, .22);
+    box-shadow: none;
+}
+
+.input-container:focus-within {
+    border-color: rgba(255, 250, 246, .55);
+    box-shadow: 0 0 0 3px rgba(236, 210, 192, .15);
+}
+
+.input-container textarea,
+.input-container textarea:focus {
+    background: transparent;
+    color: #fffaf6;
+}
+
+.input-container textarea::placeholder,
+.footer-note { color: rgba(255, 250, 246, .72); }
+
+.footer-icon,
+.input-container button img { filter: brightness(0) invert(1); }
+
+.login-notice {
+    margin: 0 auto 9px;
+    color: rgba(255, 250, 246, .82);
+    font-size: 12px;
+    text-align: center;
+}
+
+.login-notice button {
+    padding: 2px 4px;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.login-notice[hidden] { display: none; }
+
+/* Keep a large transparent touch zone around the narrow movable grip. */
+.sidebar {
+    width: 56px;
+    height: 126px;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.sidebar-handle {
+    width: 56px;
+    background: transparent;
+}
+
+.sidebar-handle-line {
+    width: 11px;
+    height: 82px;
+    border-radius: 4px;
+    background: #493025;
+    box-shadow: none;
+}
+
+.sidebar-content { left: 56px; }
+
+.sidebar.is-open,
+.sidebar:hover,
+.sidebar:focus-within {
+    border: 0;
+    border-radius: 20px;
+    background: #493025;
+    color: #fffaf6;
+    box-shadow: 0 18px 54px rgba(37, 22, 15, .24);
+}
+
+.sidebar.is-open .sidebar-content,
+.sidebar:hover .sidebar-content,
+.sidebar:focus-within .sidebar-content { color: #fffaf6; }
+
+.sidebar-account,
+.sidebar-section-heading,
+.sidebar-usage,
+.sidebar-usage-note,
+.sidebar-daily-usage,
+.chat-list-preview,
+.sidebar-actions { color: #fffaf6; }
+
+.sidebar-action,
+.sidebar-new-chat,
+.chat-select-mode-button,
+.sidebar-theme-toggle,
+.chat-delete-selected {
+    color: #fffaf6;
+}
+
+.sidebar-settings-panel {
+    padding: 12px;
+    border: 0;
+    border-radius: 12px;
+    background: rgba(255, 250, 246, .1);
+    color: #fffaf6;
+}
+
+.sidebar-settings-panel label {
+    display: block;
+    margin: 9px 0 4px;
+    color: rgba(255, 250, 246, .82);
+    font-size: 12px;
+}
+
+.sidebar-settings-panel input,
+.sidebar-settings-panel textarea {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid rgba(255, 250, 246, .24);
+    border-radius: 9px;
+    background: rgba(30, 18, 12, .24);
+    color: #fffaf6;
+    font: inherit;
+    font-size: 13px;
+    resize: vertical;
+}
+
+.sidebar-settings-panel input::placeholder,
+.sidebar-settings-panel textarea::placeholder { color: rgba(255, 250, 246, .55); }
+
+#userSettingsGuestNote,
+.install-app-help { color: rgba(255, 250, 246, .78); }
+
+.sidebar-action[hidden],
+.sidebar-settings-panel[hidden],
+.sidebar-settings-panel [hidden],
+.header-login-button[hidden] { display: none !important; }
+
+body:not(.dark) .app > header {
+    background: #493025;
+    color: #fffaf6;
+    border: 0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+body:not(.dark) .app > footer {
+    background: #493025;
+    color: #fffaf6;
+    border: 0;
+}
+
+body:not(.dark) #chat { background: #fff; color: #241a16; }
+body:not(.dark) .message.ai { background: #fff; color: #241a16; }
+body:not(.dark) .message.user { background: #f2e8e1; color: #241a16; }
+body:not(.dark) footer .input-container { background: #493025; }
+
+.sidebar-settings-panel { margin: 0 0 6px; }
+.user-settings-storage-note {
+    color: rgba(255, 250, 246, .62);
+    font-size: 10px;
+    line-height: 1.4;
+}
+body:not(.dark) footer .input-container textarea,
+body:not(.dark) footer .input-container textarea:focus { color: #fffaf6; }
+body:not(.dark) footer .input-container textarea::placeholder { color: rgba(255, 250, 246, .72); }
+body:not(.dark) .sidebar:not(.is-open) { background: transparent; border: 0; box-shadow: none; }
+body:not(.dark) .sidebar.is-open,
+body:not(.dark) .sidebar:hover,
+body:not(.dark) .sidebar:focus-within { background: #493025; border: 0; }
+
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+    .sidebar {
+        width: 56px;
+        height: 126px;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    .sidebar-handle { width: 56px; }
+    .sidebar-handle-line { width: 12px; height: 82px; opacity: 1; }
+    .sidebar.is-open .sidebar-handle-line { opacity: 0; visibility: hidden; }
+    .sidebar.is-open {
+        border: 0;
+        background: #493025;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
     }
 }
 
@@ -3609,3 +3903,47 @@ body:not(.dark) textarea {
         padding: 10px 12px;
     }
 }
+
+body:not(.dark) {
+    --bg: #fff;
+    --surface: #f7f3ef;
+    --surface-2: #eee5de;
+    --surface-3: #e4d6cb;
+    --text: #241a16;
+    --text-light: #75675f;
+    --border: rgba(73, 48, 37, .14);
+    --accent: #6b4533;
+    --accent2: #8b614b;
+    --assistant: #fff;
+    --user: #f2e8e1;
+    --orange-glow: rgba(73, 48, 37, .1);
+    --shadow: 0 15px 45px rgba(48, 33, 25, .13);
+}
+
+body:not(.dark) .task-suggestion-banner {
+    border-color: rgba(73, 48, 37, .15);
+    background: #f4ede8;
+    color: #493025;
+}
+
+body:not(.dark) .task-suggestion-actions button {
+    border-color: rgba(73, 48, 37, .2);
+    background: #fff;
+    color: #493025;
+}
+
+body:not(.dark) .sidebar:not(.is-open) {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+body:not(.dark) .sidebar.is-open,
+body:not(.dark) .sidebar:hover,
+body:not(.dark) .sidebar:focus-within {
+    border: 0;
+    background: #493025;
+    color: #fffaf6;
+}
+
+body:not(.dark) footer .input-container { background: #493025; }

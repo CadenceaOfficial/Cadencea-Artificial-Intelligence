@@ -63,7 +63,6 @@ const greetings = [
 // HTML ELEMENTS
 // =======================================
 
-const welcome = document.getElementById("welcome");
 const chat = document.getElementById("chat");
 const input = document.getElementById("prompt");
 const send = document.getElementById("send");
@@ -84,7 +83,6 @@ const chatList = document.getElementById("chatList");
 const storageUsedLabel = document.getElementById("storageUsedLabel");
 const imageDailyUsage = document.getElementById("imageDailyUsage");
 const documentDailyUsage = document.getElementById("documentDailyUsage");
-const imageGenerationUsageLabel = document.getElementById("imageGenerationUsage");
 const imageUploadUsageStatus = document.getElementById("imageUploadUsageStatus");
 const documentUploadUsageStatus = document.getElementById("documentUploadUsageStatus");
 const selectChatsButton = document.getElementById("selectChatsButton");
@@ -93,11 +91,19 @@ const selectAllChatsCheckbox = document.getElementById("selectAllChats");
 const deleteSelectedChatsButton = document.getElementById("deleteSelectedChats");
 const settingsButton = document.getElementById("settingsButton");
 const settingsPanel = document.getElementById("settingsPanel");
-const sidebarThemeToggle = document.getElementById("sidebarThemeToggle");
 const logoutButton = document.getElementById("logoutButton");
+const switchAccountButton = document.getElementById("switchAccountButton");
+const userSettingsFields = document.getElementById("userSettingsFields");
+const userSettingsGuestNote = document.getElementById("userSettingsGuestNote");
+const profileNameInput = document.getElementById("profileName");
+const profileAboutInput = document.getElementById("profileAbout");
+const customInstructionsInput = document.getElementById("customInstructions");
+const saveUserSettingsButton = document.getElementById("saveUserSettings");
 
 const googleLogin = document.getElementById("googleLogin");
-const themeToggle = document.getElementById("themeToggle");
+const loginNotice = document.getElementById("loginNotice");
+const loginPromptButton = document.getElementById("loginPromptButton");
+const userProfileButton = document.getElementById("userProfileButton");
 
 const imageUpload = document.getElementById("imageUpload");
 const audioUpload = document.getElementById("audioUpload");
@@ -127,6 +133,7 @@ const documentUpload = document.getElementById("documentUpload");
 
 let currentUserId = null;
 let currentUserName = "You";
+let userPreferences = { name: "", about: "", instructions: "" };
 let selectedImage = null;
 let selectedDocument = null;
 let selectedAudio = null;
@@ -159,6 +166,7 @@ const selectedChatIds = new Set();
 const MAX_PROMPT_LENGTH = 500_000;
 const MAX_CHAT_MEMORY_CHARS = 16_000;
 const DAILY_USAGE_LIMITS = Object.freeze({ images: 2, documents: 2 });
+const USER_SETTINGS_KEY_PREFIX = "cadeia.user-settings.v1:";
 const LEGACY_CHAT_ID = "legacy";
 const CHAT_MESSAGE_MARKER = "--message--";
 const CHAT_TAB_STATE_KEY = "cadencea.active-chat-tab.v1";
@@ -195,12 +203,11 @@ function updateStorageUsageMeter() {
 }
 
 function applyDailyUsage(result, userId = currentUserId) {
-    if (!userId || userId !== currentUserId) return;
+    if (userId !== currentUserId) return;
     if (!result?.usage || typeof result.usage !== "object") return;
     dailyUsage = {
         usage: result.usage,
         limits: result.limits || DAILY_USAGE_LIMITS,
-        imageGenerations: result.imageGenerations || null,
         day: result.day || null
     };
     dailyUsageUserId = userId;
@@ -233,25 +240,13 @@ function renderDailyUsage() {
             : formatCount("documents", "Documents");
     }
 
-    if (imageGenerationUsageLabel) {
-        const generationUsage = currentUsage?.imageGenerations;
-        const used = Number.isSafeInteger(generationUsage?.used) ? generationUsage.used : null;
-        const limit = Number.isSafeInteger(generationUsage?.limit) ? generationUsage.limit : 2;
-        imageGenerationUsageLabel.textContent = used === null
-            ? `Image gen (48h) —/${limit}`
-            : used >= limit
-                ? "Image gen limit reached"
-                : `Image gen (48h) ${used}/${limit}`;
-        imageGenerationUsageLabel.title = "Two image generations per signed-in Gmail account in each rolling 48-hour window.";
-    }
-
     const updateUploadStatus = (element, key, label) => {
         if (!element) return;
         const used = count(key);
         element.textContent = used !== null && used >= limits[key]
             ? "Daily " + label + " limit reached. Try again tomorrow."
             : used === null
-                ? "Sign in to check the " + label + " limit."
+                ? "Today: —/" + limits[key] + " used."
                 : label + ": " + used + "/" + limits[key] + " used today.";
     };
     updateUploadStatus(imageUploadUsageStatus, "images", "image upload");
@@ -271,7 +266,7 @@ function renderDailyUsage() {
 async function refreshDailyUsage() {
     const user = auth.currentUser;
     const userId = user?.uid;
-    if (!userId || userId !== currentUserId) {
+    if (userId !== currentUserId) {
         dailyUsage = null;
         dailyUsageUserId = null;
         renderDailyUsage();
@@ -279,43 +274,31 @@ async function refreshDailyUsage() {
     }
 
     let token;
-    try {
-        token = await user.getIdToken();
-    } catch (error) {
-        console.warn("Daily usage status could not be loaded.");
-        if (currentUserId === userId) {
-            dailyUsage = null;
-            dailyUsageUserId = null;
-            renderDailyUsage();
+    if (user) {
+        try {
+            token = await user.getIdToken();
+        } catch (error) {
+            console.warn("Daily usage status could not be loaded.");
+            return;
         }
-        return;
-    }
-    if (!token) {
-        if (currentUserId === userId) {
-            dailyUsage = null;
-            dailyUsageUserId = null;
-            renderDailyUsage();
-        }
-        return;
     }
 
     try {
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = "Bearer " + token;
         const response = await fetch(BACKEND_URL, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": "Bearer " + token
-            },
+            headers,
             body: JSON.stringify({ action: "usage" })
         });
         if (!response.ok) throw new Error("Daily usage could not be loaded.");
         const data = await response.json();
-        if (currentUserId === userId && auth.currentUser?.uid === userId) {
+        if (currentUserId === userId && (auth.currentUser?.uid || null) === userId) {
             applyDailyUsage(data.usage, userId);
         }
     } catch (error) {
         console.warn("Daily usage status could not be loaded.");
-        if (currentUserId === userId) {
+        if (currentUserId === userId && (auth.currentUser?.uid || null) === userId) {
             dailyUsage = null;
             dailyUsageUserId = null;
             renderDailyUsage();
@@ -431,14 +414,67 @@ function saveActiveChatTabState() {
     });
 }
 
+function userSettingsStorageKey(userId) {
+    return USER_SETTINGS_KEY_PREFIX + userId;
+}
+
+function loadUserPreferences(userId) {
+    userPreferences = { name: "", about: "", instructions: "" };
+    if (userId) {
+        try {
+            const saved = JSON.parse(localStorage.getItem(userSettingsStorageKey(userId)) || "null");
+            if (saved && typeof saved === "object") {
+                userPreferences = {
+                    name: typeof saved.name === "string" ? saved.name.slice(0, 120) : "",
+                    about: typeof saved.about === "string" ? saved.about.slice(0, 3000) : "",
+                    instructions: typeof saved.instructions === "string" ? saved.instructions.slice(0, 4000) : ""
+                };
+            }
+        } catch (error) {
+            console.warn("Account settings could not be loaded from this device.");
+        }
+    }
+
+    if (profileNameInput) profileNameInput.value = userPreferences.name;
+    if (profileAboutInput) profileAboutInput.value = userPreferences.about;
+    if (customInstructionsInput) customInstructionsInput.value = userPreferences.instructions;
+    if (userSettingsFields) userSettingsFields.hidden = !userId;
+    if (userSettingsGuestNote) userSettingsGuestNote.hidden = Boolean(userId);
+}
+
+function saveUserPreferences() {
+    if (!currentUserId) return;
+    userPreferences = {
+        name: (profileNameInput?.value || "").trim().slice(0, 120),
+        about: (profileAboutInput?.value || "").trim().slice(0, 3000),
+        instructions: (customInstructionsInput?.value || "").trim().slice(0, 4000)
+    };
+    try {
+        localStorage.setItem(userSettingsStorageKey(currentUserId), JSON.stringify(userPreferences));
+    } catch (error) {
+        console.error("Account settings could not be saved on this device.");
+        if (saveUserSettingsButton) saveUserSettingsButton.textContent = "Could not save";
+        return;
+    }
+    updateSidebarAccount(auth.currentUser);
+    if (saveUserSettingsButton) {
+        saveUserSettingsButton.textContent = "Saved on this device";
+        window.setTimeout(() => {
+            if (saveUserSettingsButton) saveUserSettingsButton.textContent = "Save my settings";
+        }, 1800);
+    }
+}
+
 function updateSidebarAccount(user) {
-    const displayName = user?.displayName || "Your account";
+    const displayName = user
+        ? (userPreferences.name || user.displayName || user.email?.split("@")[0] || "Your account")
+        : "Guest session";
     const photoUrl = user?.photoURL || "";
-    const accountLabel = user?.displayName?.trim() || user?.email?.split("@")[0] || "You";
+    const accountLabel = userPreferences.name?.trim() || user?.displayName?.trim() || user?.email?.split("@")[0] || "You";
     currentUserName = accountLabel.split(/\s+/)[0] || "You";
 
     if (sidebarUserName) sidebarUserName.textContent = displayName;
-    if (sidebarUserEmail) sidebarUserEmail.textContent = user?.email || "Sign in to sync your chats";
+    if (sidebarUserEmail) sidebarUserEmail.textContent = user?.email || "Chats are temporary";
 
     if (sidebarAvatar) {
         sidebarAvatar.src = photoUrl;
@@ -449,6 +485,12 @@ function updateSidebarAccount(user) {
         sidebarAvatarFallback.textContent = displayName.trim().charAt(0).toUpperCase() || "U";
         sidebarAvatarFallback.hidden = Boolean(photoUrl);
     }
+
+    if (googleLogin) googleLogin.hidden = Boolean(user);
+    if (userProfileButton) userProfileButton.hidden = !user;
+    if (logoutButton) logoutButton.hidden = !user;
+    if (switchAccountButton) switchAccountButton.hidden = !user;
+    if (loginNotice) loginNotice.hidden = Boolean(user);
 }
 
 function closeSidebar() {
@@ -1033,7 +1075,7 @@ function titleForChat(chatId, messages) {
         return chatId === LEGACY_CHAT_ID ? "Previous chat" : "New chat";
     }
 
-    const title = firstUserMessage.text.replace(/\s+/g, " ").trim();
+    const title = firstUserMessage.text.split("\n\nExtracted text:", 1)[0].replace(/\s+/g, " ").trim();
     return title.length > 38 ? `${title.slice(0, 37)}…` : title;
 }
 
@@ -1209,7 +1251,7 @@ function renderChatList() {
         const preview = document.createElement("span");
         preview.className = "chat-list-preview";
         const latestMessage = session.messages[session.messages.length - 1];
-        preview.textContent = latestMessage?.text || "Start a conversation";
+        preview.textContent = latestMessage?.text?.split("\n\nExtracted text:", 1)[0] || "Start a conversation";
         button.appendChild(preview);
 
         button.addEventListener("click", () => {
@@ -1232,7 +1274,7 @@ function renderChatList() {
 }
 
 async function deleteSelectedChats() {
-    if (!currentUserId || isSending || isDeletingChats) return;
+    if (isSending || isDeletingChats) return;
 
     const chatIds = [...selectedChatIds];
     if (!chatIds.length) return;
@@ -1241,6 +1283,21 @@ async function deleteSelectedChats() {
     if (!window.confirm(`Delete ${chatCountLabel}? Their messages can't be recovered.`)) return;
 
     const userId = currentUserId;
+    if (!userId) {
+        const activeChatWasDeleted = chatIds.includes(activeChatId);
+        chatIds.forEach(chatId => messagesByChatId.delete(chatId));
+        selectedChatIds.clear();
+        chatSelectionMode = false;
+        refreshChatSessions();
+        if (activeChatWasDeleted) {
+            activeChatId = null;
+            startNewChat();
+        } else {
+            renderChatList();
+        }
+        return;
+    }
+
     isDeletingChats = true;
     renderChatList();
     const messageReferences = chatIds.flatMap(chatId =>
@@ -1309,7 +1366,18 @@ async function deleteSelectedChats() {
 function appendHistoryMessage(messageData) {
     const message = document.createElement("div");
     message.className = `message ${messageData.sender === "ai" ? "ai" : "user"}`;
-    message.appendChild(renderMarkdown(messageData.text));
+    const savedDocument = messageData.sender === "user"
+        ? messageData.text.match(/^\[Document: ([^\]]+)\]/)
+        : null;
+    if (savedDocument) {
+        const documentNote = document.createElement("div");
+        documentNote.className = "message-content audio-attachment-note";
+        documentNote.textContent = `Document: ${savedDocument[1]}`;
+        message.appendChild(documentNote);
+    } else {
+        const historyText = messageData.text.split("\n\nExtracted text:", 1)[0];
+        message.appendChild(renderMarkdown(historyText));
+    }
 
     if (messageData.sender === "ai") {
         message.appendChild(createMessageActions(messageData.text));
@@ -1482,7 +1550,17 @@ function chatMemoryFor(chatId, currentPrompt = "") {
 }
 
 async function saveMessage(text, sender, chatId = activeChatId) {
-    if (!currentUserId || !text || !chatId) return null;
+    if (!text || !chatId) return null;
+
+    if (!currentUserId) {
+        const messages = messagesByChatId.get(chatId) || [];
+        const messageId = `${chatId}${CHAT_MESSAGE_MARKER}guest-${crypto.randomUUID()}`;
+        messages.push({ id: messageId, text, sender, time: Date.now() });
+        messagesByChatId.set(chatId, messages);
+        refreshChatSessions();
+        renderChatList();
+        return messageId;
+    }
 
     try {
         const messageId = `${chatId}${CHAT_MESSAGE_MARKER}${crypto.randomUUID()}`;
@@ -1610,67 +1688,37 @@ async function ensureChatHistoryLoaded(userId = currentUserId) {
 // GOOGLE LOGIN
 // =======================================
 
-if (googleLogin) {
-
-    googleLogin.addEventListener("click", async () => {
-
-        try {
-
-            const result = await signInWithPopup(
-                auth,
-                googleProvider
-            );
-
-            const user = result.user;
-
-            currentUserId = user.uid;
-            updateSidebarAccount(user);
-
-            const photo = document.getElementById("userPhoto");
-
-            if (photo) {
-
-                photo.src = user.photoURL || "";
-
-            }
-
-            try {
-                await setDoc(
-                    doc(db, "Users", user.uid),
-                    {
-                        name: user.displayName || "User",
-                        email: user.email || "",
-                        photo: user.photoURL || "",
-                        lastSeenAt: serverTimestamp()
-                    },
-                    { merge: true }
-                );
-            } catch (profileError) {
-                console.error("Firebase Profile Save Error:", profileError);
-            }
-
-            await ensureChatHistoryLoaded(user.uid);
-            await refreshDailyUsage();
-            if (auth.currentUser?.uid === user.uid && welcome) {
-                welcome.style.display = "none";
-            }
-
-            console.log("Google Login Successful.");
-
-        } catch (error) {
-
-            console.error("Google Login Error:", error);
-
-            addMessage(
-                "Google login failed. Please try again.",
-                "ai"
-            );
-
-        }
-
-    });
-
+async function signInWithGoogleAccountChooser() {
+    googleProvider.setCustomParameters({ prompt: "select_account" });
+    const result = await signInWithPopup(auth, googleProvider);
+    const user = result.user;
+    try {
+        await setDoc(doc(db, "Users", user.uid), {
+            name: user.displayName || "User",
+            email: user.email || "",
+            photo: user.photoURL || "",
+            lastSeenAt: serverTimestamp()
+        }, { merge: true });
+    } catch (profileError) {
+        console.error("Firebase Profile Save Error:", profileError);
+    }
+    console.log("Google Login Successful.");
 }
+
+async function handleGoogleLogin() {
+    try {
+        await signInWithGoogleAccountChooser();
+    } catch (error) {
+        console.error("Google Login Error:", error);
+        addMessage("Google login failed. Please try again.", "ai");
+    }
+}
+
+googleLogin?.addEventListener("click", handleGoogleLogin);
+loginPromptButton?.addEventListener("click", handleGoogleLogin);
+switchAccountButton?.addEventListener("click", handleGoogleLogin);
+userProfileButton?.addEventListener("click", toggleSidebar);
+saveUserSettingsButton?.addEventListener("click", saveUserPreferences);
 
 
 // =======================================
@@ -1682,6 +1730,16 @@ onAuthStateChanged(auth, async (user) => {
     if (!user) {
 
         activeRequestController?.abort();
+        isSending = false;
+        isVoiceTranscribing = false;
+        if (send) {
+            send.disabled = false;
+            send.hidden = false;
+        }
+        if (stopResponseButton) {
+            stopResponseButton.disabled = false;
+            stopResponseButton.hidden = true;
+        }
         currentUserId = null;
         chatHistoryReady = false;
         loadedChatHistoryFor = null;
@@ -1696,17 +1754,15 @@ onAuthStateChanged(auth, async (user) => {
         dailyUsage = null;
         dailyUsageUserId = null;
         updateStorageUsageMeter();
-        renderDailyUsage();
+        loadUserPreferences(null);
 
         if (chat) chat.replaceChildren();
         updateSidebarAccount(null);
+        if (userProfileButton) userProfileButton.hidden = true;
         renderChatList();
         closeSidebar();
-
-        if (welcome) {
-            welcome.style.display = "flex";
-        }
-
+        startNewChat();
+        await refreshDailyUsage();
         return;
 
     }
@@ -1715,10 +1771,16 @@ onAuthStateChanged(auth, async (user) => {
         activeRequestController?.abort();
         activeRequestController = null;
         isSending = false;
+        if (send) {
+            send.disabled = false;
+            send.hidden = false;
+        }
+        if (stopResponseButton) stopResponseButton.hidden = true;
         dailyUsage = null;
         dailyUsageUserId = null;
     }
     currentUserId = user.uid;
+    loadUserPreferences(user.uid);
     renderDailyUsage();
     updateSidebarAccount(user);
 
@@ -1733,14 +1795,10 @@ onAuthStateChanged(auth, async (user) => {
     await ensureChatHistoryLoaded(user.uid);
     await refreshDailyUsage();
 
-    if (auth.currentUser?.uid === user.uid && welcome) {
-        welcome.style.display = "none";
-    }
-
 });
 
 window.addEventListener("focus", () => {
-    if (auth.currentUser) refreshDailyUsage();
+    refreshDailyUsage();
 });
 
 if (sidebarToggle) {
@@ -1808,7 +1866,7 @@ document.addEventListener("click", event => {
 // AI REPLY
 // =======================================
 
-async function aiReply(text, image, savedMessageId, signal, chatId, attachmentType = null, task = "auto", audio = null) {
+async function aiReply(text, image, savedMessageId, signal, chatId, attachmentType = null, task = "auto", audio = null, documentAttachment = null) {
     const requestUserId = currentUserId;
 
     if (signal.aborted) {
@@ -1889,14 +1947,17 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         );
         const firstUserTurns = currentMessages.filter(message => message.sender === "user").length;
         const hasAssistantReply = currentMessages.some(message => message.sender === "ai");
-        const shouldGenerateChatTitle = chatId !== LEGACY_CHAT_ID
+        const shouldGenerateChatTitle = Boolean(requestUserId)
+            && chatId !== LEGACY_CHAT_ID
             && firstUserTurns === 1
             && !hasAssistantReply;
 
         const currentHistory = currentMessages.slice(-12).map(message => {
             const isCurrentPrompt = message.id === savedMessageId;
             const maxLength = isCurrentPrompt ? MAX_PROMPT_LENGTH : 3_000;
-            const content = message.text.length > maxLength
+            const content = isCurrentPrompt && text
+                ? text
+                : message.text.length > maxLength
                 ? `${message.text.slice(0, maxLength - 1)}…`
                 : message.text;
 
@@ -1909,7 +1970,9 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         if (!currentMessageWasSaved) {
             currentHistory.push({
                 role: "user",
-                content: text || "[Image]"
+                content: text || (documentAttachment
+                    ? `Please read the attached document: ${documentAttachment.name}.`
+                    : image ? "Please describe the attached image." : "[Attachment]")
             });
         }
 
@@ -1931,10 +1994,6 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         const currentUser = auth.currentUser;
         const idToken = await currentUser?.getIdToken();
 
-        if (!idToken) {
-            throw new Error("Please sign in again to continue.");
-        }
-
         let requestBody;
         if (task === "image") {
             requestBody = { action: "generate-image", task, prompt: text };
@@ -1951,13 +2010,21 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
                 history: recentHistory,
                 memory: conversationMemory,
                 image: image || null,
+                documentText: documentAttachment?.text || "",
+                documentName: documentAttachment?.name || "",
+                pdfData: documentAttachment?.pdfDataUri || null,
                 attachmentType,
                 task,
-                // Keep compatibility with the currently deployed Worker.
-                // The updated Worker ignores this and derives the UID from the token.
-                userId: currentUserId
+                userContext: requestUserId ? {
+                    name: userPreferences.name,
+                    about: userPreferences.about
+                } : null,
+                customInstructions: requestUserId ? userPreferences.instructions : ""
             };
         }
+
+        const requestHeaders = { "Content-Type": "application/json" };
+        if (idToken) requestHeaders.Authorization = `Bearer ${idToken}`;
 
         const response = await fetch(
 
@@ -1967,12 +2034,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
                 method: "POST",
 
-                headers: {
-
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${idToken}`
-
-                },
+                headers: requestHeaders,
 
                 body: JSON.stringify(requestBody),
 
@@ -2323,10 +2385,7 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         await ensureChatHistoryLoaded(currentUserId);
     }
 
-    if (!currentUserId || !auth.currentUser) {
-        addMessage("Please sign in before sending a message.", "ai");
-        return;
-    }
+    if (currentUserId && auth.currentUser?.uid !== currentUserId) return;
 
     if (!activeChatId) startNewChat();
     const requestChatId = activeChatId;
@@ -2339,6 +2398,9 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
     const imageToSend = selectedImage;
     const documentToSend = selectedDocument;
     const audioToSend = selectedAudio;
+    const textForAI = text || (documentToSend
+        ? `Please read the attached document: ${documentToSend.name}.`
+        : imageToSend ? "Please describe the attached image." : "");
     const requestedTask = forcedTask || taskMode?.value || "auto";
     let inferredTask = inferTaskFromPrompt(text, {
         hasImage: Boolean(imageToSend),
@@ -2349,15 +2411,15 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
     const task = requestedTask === "auto" ? inferredTask : requestedTask;
     const attachmentType = imageToSend ? "image" : documentToSend ? "document" : audioToSend ? "audio" : null;
 
-    if (!text && !imageToSend && !audioToSend) return;
+    if (!text && !imageToSend && !documentToSend && !audioToSend) return;
 
     if (task === "image" && !text) {
         addMessage("Describe the image you want me to create.", "ai");
         return;
     }
 
-    if (task === "image" && imageToSend) {
-        addMessage("Remove the uploaded image first. Image generation currently uses your written prompt.", "ai");
+    if (task === "image" && (imageToSend || documentToSend)) {
+        addMessage("Remove the attached file first. Image generation uses a written prompt.", "ai");
         return;
     }
 
@@ -2436,6 +2498,13 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
             message.appendChild(audioNote);
         }
 
+        if (documentToSend) {
+            const documentNote = document.createElement("div");
+            documentNote.className = "message-content audio-attachment-note";
+            documentNote.textContent = `${documentToSend.name.toLowerCase().endsWith(".pdf") ? "PDF" : "Document"}: ${documentToSend.name}`;
+            message.appendChild(documentNote);
+        }
+
         if (text) {
 
             const content = document.createElement("div");
@@ -2476,7 +2545,11 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         // -----------------------------
 
         const savedMessageId = await saveMessage(
-            text || (imageToSend ? "[Image]" : audioToSend ? `[Audio: ${audioToSend.name}]` : "[Attachment]"),
+            text || (imageToSend
+                ? "[Image]"
+                : documentToSend
+                    ? `[Document: ${documentToSend.name}]${documentToSend.text ? `\n\nExtracted text:\n${documentToSend.text}` : ""}`
+                    : audioToSend ? `[Audio: ${audioToSend.name}]` : "[Attachment]"),
             "user",
             requestChatId
         );
@@ -2486,14 +2559,15 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         // -----------------------------
 
         await aiReply(
-            text,
+            textForAI,
             imageToSend,
             savedMessageId,
             requestController.signal,
             requestChatId,
             attachmentType,
             task,
-            audioToSend
+            audioToSend,
+            documentToSend
         );
 
     } catch (error) {
@@ -2509,17 +2583,19 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
 
     } finally {
 
-        isSending = false;
-        activeRequestController = null;
+        if (activeRequestController === requestController) {
+            isSending = false;
+            activeRequestController = null;
 
-        if (send) {
-            send.disabled = false;
-            send.hidden = false;
-        }
+            if (send) {
+                send.disabled = false;
+                send.hidden = false;
+            }
 
-        if (stopResponseButton) {
-            stopResponseButton.disabled = false;
-            stopResponseButton.hidden = true;
+            if (stopResponseButton) {
+                stopResponseButton.disabled = false;
+                stopResponseButton.hidden = true;
+            }
         }
 
         renderChatList();
@@ -2596,10 +2672,7 @@ function readAudioDataUri(blob) {
 
 async function transcribeVoiceBlob(blob) {
     const user = auth.currentUser;
-    if (!user) throw new Error("Please sign in before using voice input.");
-
-    const token = await user.getIdToken();
-    if (!token) throw new Error("Please sign in again before using voice input.");
+    const token = await user?.getIdToken();
 
     const audio = await readAudioDataUri(blob);
     const fileExtension = ({
@@ -2609,12 +2682,11 @@ async function transcribeVoiceBlob(blob) {
         "audio/mpeg": "mp3",
         "audio/wav": "wav"
     })[blob.type] || "webm";
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
     const response = await fetch(BACKEND_URL, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
-        },
+        headers,
         body: JSON.stringify({
             action: "transcribe",
             task: "transcribe-fast",
@@ -2682,12 +2754,6 @@ async function beginVoiceRecording(session) {
     session.userId = currentUserId;
     setSendVoiceState("recording");
 
-    if (!auth.currentUser) {
-        session.failed = true;
-        setSendVoiceState("idle");
-        showVoiceError("Please sign in before using voice input.");
-        return;
-    }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
         session.failed = true;
         setSendVoiceState("idle");
@@ -2978,64 +3044,20 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const MAX_DOCUMENT_TEXT_CHARS = 9_000;
-const MAX_PDF_PAGES = 30;
-const PDFJS_MODULE_URL = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.min.mjs";
-const PDFJS_WORKER_URL = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs";
 const allowedImageTypes = new Set([
     "image/jpeg",
     "image/png",
     "image/webp"
 ]);
-let pdfjsLibraryPromise = null;
-
-async function getPdfJsLibrary() {
-    if (!pdfjsLibraryPromise) {
-        pdfjsLibraryPromise = import(PDFJS_MODULE_URL).then(pdfjs => {
-            pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
-            return pdfjs;
-        }).catch(error => {
-            pdfjsLibraryPromise = null;
-            throw error;
-        });
-    }
-    return pdfjsLibraryPromise;
-}
-
-async function extractPdfText(file) {
-    const pdfjs = await getPdfJsLibrary();
-    const loadingTask = pdfjs.getDocument({
-        data: new Uint8Array(await file.arrayBuffer()),
-        isEvalSupported: false
+function fileToDataUri(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("That PDF could not be loaded."));
+        reader.onerror = () => reject(new Error("That PDF could not be read."));
+        reader.readAsDataURL(file);
     });
-
-    try {
-        const pdf = await loadingTask.promise;
-        if (pdf.numPages > MAX_PDF_PAGES) {
-            throw new Error("PDFs can have up to " + MAX_PDF_PAGES + " pages.");
-        }
-
-        const pages = [];
-        let totalCharacters = 0;
-        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-            const page = await pdf.getPage(pageNumber);
-            const content = await page.getTextContent();
-            const pageText = content.items
-                .map(item => typeof item.str === "string" ? item.str : "")
-                .join(" ")
-                .replace(/\s+/g, " ")
-                .trim();
-            totalCharacters += pageText.length;
-            if (totalCharacters > MAX_DOCUMENT_TEXT_CHARS) {
-                throw new Error("Extracted document text must be "
-                    + MAX_DOCUMENT_TEXT_CHARS + " characters or fewer.");
-            }
-            if (pageText) pages.push(pageText);
-        }
-
-        return pages.join("\n\n");
-    } finally {
-        await loadingTask.destroy();
-    }
 }
 
 function clearAttachmentPreview() {
@@ -3071,7 +3093,18 @@ function showDocumentPreview(fileName) {
     name.className = "document-preview-name";
     name.textContent = fileName;
 
-    preview.append(icon, name);
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "image-preview-remove";
+    removeButton.setAttribute("aria-label", "Cancel document upload");
+    removeButton.title = "Cancel document upload";
+    removeButton.textContent = "×";
+    removeButton.addEventListener("click", () => {
+        selectedDocument = null;
+        clearAttachmentPreview();
+    });
+
+    preview.append(icon, name, removeButton);
     imagePreview.appendChild(preview);
     imagePreview.style.display = "flex";
 }
@@ -3200,7 +3233,7 @@ if (documentUpload) {
         const file = documentInput.files?.[0];
         if (!file) return;
 
-        if (selectedImage || selectedAudio) {
+        if (selectedImage || selectedDocument || selectedAudio) {
             alert("Send or remove the selected attachment before attaching a document.");
             documentInput.value = "";
             return;
@@ -3231,18 +3264,24 @@ if (documentUpload) {
         }
 
         try {
-            const fileText = isPdf ? await extractPdfText(file) : await file.text();
-            if (!fileText.trim() || fileText.length > MAX_DOCUMENT_TEXT_CHARS) {
-                alert("Choose a document with selectable text and no more than "
-                    + MAX_DOCUMENT_TEXT_CHARS + " extracted characters.");
-                return;
+            if (isPdf) {
+                selectedDocument = {
+                    name: file.name,
+                    text: "",
+                    pdfDataUri: await fileToDataUri(new Blob([file], { type: "application/pdf" }))
+                };
+                if (!selectedDocument.pdfDataUri.startsWith("data:application/pdf;base64,")) {
+                    selectedDocument = null;
+                    throw new Error("That file could not be loaded as a PDF.");
+                }
+            } else {
+                const fileText = await file.text();
+                if (!fileText.trim() || fileText.length > MAX_DOCUMENT_TEXT_CHARS) {
+                    alert("Choose a text file with up to " + MAX_DOCUMENT_TEXT_CHARS + " characters.");
+                    return;
+                }
+                selectedDocument = { name: file.name, text: fileText, pdfDataUri: null };
             }
-
-            const attachment = "Text from " + file.name + ":\n\n" + fileText;
-            input.value = input.value.trim()
-                ? input.value.trim() + "\n\n" + attachment
-                : attachment;
-            selectedDocument = { name: file.name };
             showDocumentPreview(file.name);
             focusComposerIfDesktop();
         } catch (error) {
@@ -3324,47 +3363,6 @@ if (audioUpload) {
         reader.readAsDataURL(audioBlob);
     });
 }
-
-
-// =======================================
-// THEME TOGGLE
-// =======================================
-
-function applyTheme(isDark) {
-    document.body.classList.toggle("dark", isDark);
-
-    if (themeToggle) {
-        themeToggle.innerText = isDark ? "☀️" : "🌙";
-        themeToggle.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
-    }
-
-    if (sidebarThemeToggle) {
-        sidebarThemeToggle.textContent = isDark ? "Switch to light mode" : "Switch to dark mode";
-        sidebarThemeToggle.setAttribute("aria-pressed", String(isDark));
-    }
-}
-
-function toggleTheme() {
-    const isDark = !document.body.classList.contains("dark");
-    applyTheme(isDark);
-
-    try {
-        localStorage.setItem("cadence-theme", isDark ? "dark" : "light");
-    } catch (error) {
-        console.warn("Theme preference could not be saved.");
-    }
-}
-
-let prefersDarkTheme = true;
-try {
-    prefersDarkTheme = localStorage.getItem("cadence-theme") !== "light";
-} catch (error) {
-    // The default theme remains dark when local storage is unavailable.
-}
-applyTheme(prefersDarkTheme);
-
-themeToggle?.addEventListener("click", toggleTheme);
-sidebarThemeToggle?.addEventListener("click", toggleTheme);
 
 
 // =======================================
