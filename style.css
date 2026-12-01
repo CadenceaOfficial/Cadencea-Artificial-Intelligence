@@ -4105,3 +4105,253 @@ body:not(.dark) .sidebar:focus-within {
 }
 
 body:not(.dark) footer .input-container { background: #493025; }
+
+/* Final fixed-light overrides, placed after legacy theme rules. */
+body .app > footer {
+    background: #fff !important;
+    color: #493025 !important;
+    border-top: 1px solid rgba(73, 48, 37, .14) !important;
+}
+
+body .app > footer .input-container {
+    background: #fff !important;
+    border: 1.5px solid #493025 !important;
+    color: #493025 !important;
+    box-shadow: 0 3px 16px rgba(73, 48, 37, .08) !important;
+}
+
+body .app > footer .input-container:focus-within {
+    border-color: #493025 !important;
+    box-shadow: 0 0 0 3px rgba(73, 48, 37, .11), 0 3px 16px rgba(73, 48, 37, .08) !important;
+}
+
+body .app > footer #prompt,
+body .app > footer #prompt:focus {
+    color: #493025 !important;
+    caret-color: #493025;
+    -webkit-text-fill-color: #493025;
+}
+
+body .app > footer #prompt::placeholder {
+    color: #82685a !important;
+    -webkit-text-fill-color: #82685a;
+    opacity: 1;
+}
+
+body .app > footer #attach,
+body .app > footer #send,
+body .app > footer #stopResponse {
+    color: #493025 !important;
+}
+
+body .app > footer #send {
+    border: 1px solid rgba(73, 48, 37, .24) !important;
+    background: #f5ede7 !important;
+    box-shadow: none !important;
+}
+
+body .app > footer .footer-icon,
+body .app > footer #attach img,
+body .app > footer #send img {
+    filter: brightness(0) saturate(100%) invert(20%) sepia(15%) saturate(1036%) hue-rotate(342deg) brightness(91%) contrast(92%) !important;
+}
+
+body .app > footer .footer-note,
+body .app > footer .login-notice,
+body .app > footer .login-notice button {
+    color: #654b3e !important;
+}
+
+/* Dock the 56px transparent touch target at either edge on every device.
+   Its narrow coffee line sits at the edge; the hit area points inward. */
+.sidebar {
+    top: 50%;
+    left: 0;
+    right: auto;
+    width: 56px;
+    height: 126px;
+    transform: translateY(-50%);
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.sidebar[data-mobile-side="left"] {
+    top: clamp(calc(env(safe-area-inset-top, 0px) + 12px), calc(var(--sidebar-anchor-y, 50%) - 63px), calc(100dvh - env(safe-area-inset-bottom, 0px) - 138px));
+    left: env(safe-area-inset-left, 0px);
+    right: auto;
+    bottom: auto;
+    transform: none;
+}
+
+.sidebar[data-mobile-side="right"] {
+    top: clamp(calc(env(safe-area-inset-top, 0px) + 12px), calc(var(--sidebar-anchor-y, 50%) - 63px), calc(100dvh - env(safe-area-inset-bottom, 0px) - 138px));
+    right: env(safe-area-inset-right, 0px);
+    bottom: auto;
+    left: auto;
+    transform: none;
+}
+
+.sidebar-handle {
+    inset: 0 auto 0 0;
+    width: 56px;
+    justify-content: flex-start;
+    padding: 0;
+    touch-action: none;
+    cursor: grab;
+}
+
+.sidebar-handle-line {
+    width: 12px;
+    height: 82px;
+    border-radius: 999px;
+    background: #493025;
+    box-shadow: none;
+}
+
+.sidebar[data-mobile-side="right"] .sidebar-handle {
+    inset: 0 0 0 auto;
+    justify-content: flex-end;
+}
+
+.sidebar-content {
+    left: 56px;
+    right: 0;
+    padding: 16px 14px 12px;
+    text-align: left;
+}
+
+.sidebar[data-mobile-side="right"] .sidebar-content {
+    right: 56px;
+    left: 0;
+}
+
+.sidebar.sidebar.is-open,
+.sidebar.sidebar:hover,
+.sidebar.sidebar:focus-within {
+    border: 1px solid rgba(73, 48, 37, .16);
+    border-radius: 22px;
+    background: #f7f3ef;
+    color: #493025;
+    box-shadow: 0 14px 40px rgba(73, 48, 37, .17);
+}
+
+.sidebar.sidebar.is-open .sidebar-content,
+.sidebar.sidebar:hover .sidebar-content,
+.sidebar.sidebar:focus-within .sidebar-content {
+    color: #493025;
+}
+
+.sidebar.sidebar:hover:not([data-dragging="true"]) .sidebar-content,
+.sidebar.sidebar:focus-within:not([data-dragging="true"]) .sidebar-content {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(0);
+}
+
+.sidebar .sidebar-account,
+.sidebar .sidebar-account-copy,
+.sidebar .sidebar-account-copy strong,
+.sidebar .sidebar-account-copy span,
+.sidebar .sidebar-section-heading,
+.sidebar .sidebar-usage,
+.sidebar .sidebar-usage-note,
+.sidebar .sidebar-daily-usage,
+.sidebar .sidebar-actions,
+.sidebar .chat-list-title,
+.sidebar .chat-list-preview,
+.sidebar .chat-select-all {
+    color: #493025;
+}
+
+.sidebar .chat-list-row,
+.sidebar .chat-list-item,
+.sidebar .chat-list-heading-row,
+.sidebar .chat-selection-toolbar,
+.sidebar .sidebar-action {
+    text-align: left;
+}
+
+.sidebar .chat-list-heading-row,
+.sidebar .chat-selection-toolbar {
+    justify-content: flex-start;
+}
+
+.sidebar .chat-list-item { align-items: flex-start; }
+
+.sidebar .sidebar-new-chat,
+.sidebar .sidebar-action,
+.sidebar .chat-select-mode-button,
+.sidebar .chat-delete-selected,
+.sidebar .sidebar-theme-toggle {
+    border: 1px solid rgba(73, 48, 37, .12);
+    background: #fff;
+    color: #493025;
+}
+
+.sidebar .chat-list-item:hover,
+.sidebar .chat-list-item.active,
+.sidebar .chat-list-item.selected,
+.sidebar .sidebar-action:hover,
+.sidebar .sidebar-new-chat:hover {
+    background: #eee5de;
+    color: #493025;
+}
+
+.sidebar .chat-selection-toolbar,
+.sidebar .sidebar-settings-panel {
+    border: 1px solid rgba(73, 48, 37, .12);
+    background: #fff;
+    color: #493025;
+}
+
+.sidebar .sidebar-settings-panel label,
+.sidebar #userSettingsGuestNote,
+.sidebar .install-app-help,
+.sidebar .user-settings-storage-note {
+    color: #72584b;
+}
+
+.sidebar .sidebar-settings-panel input,
+.sidebar .sidebar-settings-panel textarea {
+    border: 1px solid rgba(73, 48, 37, .2);
+    background: #fff;
+    color: #493025;
+}
+
+.sidebar .sidebar-settings-panel input::placeholder,
+.sidebar .sidebar-settings-panel textarea::placeholder {
+    color: #8a7468;
+}
+
+.sidebar.sidebar[data-dragging="true"] {
+    width: 56px;
+    height: 126px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transition: none !important;
+}
+
+.sidebar.sidebar[data-dragging="true"] .sidebar-content {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+    .sidebar.sidebar.is-open .sidebar-handle-line { opacity: 0; visibility: hidden; }
+    .sidebar.sidebar.is-open .sidebar-handle { cursor: pointer; touch-action: manipulation; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .sidebar.sidebar:hover .sidebar-handle-line {
+        width: 12px;
+        height: 82px;
+        opacity: 1;
+    }
+}

@@ -508,7 +508,6 @@ function toggleSidebar() {
 function initializeMovableSidebar() {
     if (!sidebar || !sidebarToggle || !window.matchMedia) return;
 
-    const mobileTabletMode = window.matchMedia(MOBILE_TABLET_MEDIA_QUERY);
     let pointerDrag = null;
     let suppressNextClick = false;
     let suppressClickTimer = null;
@@ -539,12 +538,6 @@ function initializeMovableSidebar() {
         } else {
             delete sidebar.dataset.mobileSide;
         }
-    };
-
-    const resetDesktopPosition = () => {
-        delete sidebar.dataset.mobileSide;
-        delete sidebar.dataset.dragging;
-        clearInlinePosition();
     };
 
     const suppressDragClick = event => {
@@ -590,17 +583,16 @@ function initializeMovableSidebar() {
     };
 
     sidebarToggle.addEventListener("pointerdown", event => {
-        if (!mobileTabletMode.matches || sidebar.classList.contains("is-open")) return;
+        if (sidebar.classList.contains("is-open")) return;
         if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
 
-        const bounds = sidebar.getBoundingClientRect();
+        const handleBounds = sidebarToggle.getBoundingClientRect();
         pointerDrag = {
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
-            offsetX: event.clientX - bounds.left,
-            offsetY: event.clientY - bounds.top,
-            bounds,
+            offsetX: event.clientX - handleBounds.left,
+            offsetY: event.clientY - handleBounds.top,
             didMove: false
         };
 
@@ -626,8 +618,10 @@ function initializeMovableSidebar() {
             sidebar.style.bottom = "auto";
         }
 
-        const maxLeft = Math.max(0, window.innerWidth - pointerDrag.bounds.width);
-        const maxTop = Math.max(0, window.innerHeight - pointerDrag.bounds.height);
+        const railWidth = 56;
+        const railHeight = 126;
+        const maxLeft = Math.max(0, window.innerWidth - railWidth);
+        const maxTop = Math.max(0, window.innerHeight - railHeight);
         const left = Math.min(maxLeft, Math.max(0, event.clientX - pointerDrag.offsetX));
         const top = Math.min(maxTop, Math.max(0, event.clientY - pointerDrag.offsetY));
 
@@ -640,22 +634,7 @@ function initializeMovableSidebar() {
     sidebarToggle.addEventListener("pointercancel", finishPointerDrag);
     sidebarToggle.addEventListener("click", suppressDragClick, true);
 
-    const updateSidebarMode = event => {
-        if (event.matches) applySavedPosition();
-        else {
-            pointerDrag = null;
-            resetDesktopPosition();
-        }
-    };
-
-    if (mobileTabletMode.addEventListener) {
-        mobileTabletMode.addEventListener("change", updateSidebarMode);
-    } else {
-        mobileTabletMode.addListener(updateSidebarMode);
-    }
-
-    if (mobileTabletMode.matches) applySavedPosition();
-    else resetDesktopPosition();
+    applySavedPosition();
 }
 
 
