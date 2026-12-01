@@ -4115,51 +4115,53 @@ body .app > footer {
 
 body .app > footer .input-container {
     background: #fff !important;
-    border: 1.5px solid #493025 !important;
-    color: #493025 !important;
-    box-shadow: 0 3px 16px rgba(73, 48, 37, .08) !important;
+    border: 1.5px solid #287a74 !important;
+    color: #287a74 !important;
+    box-shadow: 0 3px 16px rgba(40, 122, 116, .1) !important;
 }
 
 body .app > footer .input-container:focus-within {
-    border-color: #493025 !important;
-    box-shadow: 0 0 0 3px rgba(73, 48, 37, .11), 0 3px 16px rgba(73, 48, 37, .08) !important;
+    border-color: #287a74 !important;
+    box-shadow: 0 0 0 3px rgba(85, 169, 160, .2), 0 3px 16px rgba(40, 122, 116, .1) !important;
 }
 
 body .app > footer #prompt,
 body .app > footer #prompt:focus {
-    color: #493025 !important;
-    caret-color: #493025;
-    -webkit-text-fill-color: #493025;
+    color: #287a74 !important;
+    caret-color: #287a74;
+    -webkit-text-fill-color: #287a74;
 }
 
 body .app > footer #prompt::placeholder {
-    color: #82685a !important;
-    -webkit-text-fill-color: #82685a;
+    color: #55a9a0 !important;
+    -webkit-text-fill-color: #55a9a0;
     opacity: 1;
 }
 
 body .app > footer #attach,
 body .app > footer #send,
 body .app > footer #stopResponse {
-    color: #493025 !important;
+    color: #287a74 !important;
 }
 
 body .app > footer #send {
-    border: 1px solid rgba(73, 48, 37, .24) !important;
-    background: #f5ede7 !important;
-    box-shadow: none !important;
+    border: 1px solid #287a74 !important;
+    background: #aeeed3 !important;
+    color: #287a74 !important;
+    box-shadow: 0 3px 10px rgba(40, 122, 116, .14) !important;
 }
 
 body .app > footer .footer-icon,
 body .app > footer #attach img,
-body .app > footer #send img {
-    filter: brightness(0) saturate(100%) invert(20%) sepia(15%) saturate(1036%) hue-rotate(342deg) brightness(91%) contrast(92%) !important;
+body .app > footer #send img,
+body .app > footer #stopResponse img {
+    filter: brightness(0) saturate(100%) invert(39%) sepia(17%) saturate(1260%) hue-rotate(127deg) brightness(91%) contrast(90%) !important;
 }
 
 body .app > footer .footer-note,
 body .app > footer .login-notice,
 body .app > footer .login-notice button {
-    color: #654b3e !important;
+    color: #3f716d !important;
 }
 
 /* Dock the 56px transparent touch target at either edge on every device.
