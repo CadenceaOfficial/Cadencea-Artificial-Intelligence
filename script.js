@@ -2407,7 +2407,7 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         return;
     }
 
-    if (!skipTaskSuggestion && requestedTask !== "auto" && task !== inferredTask) {
+    if (!skipTaskSuggestion && requestedTask !== "auto" && requestedTask !== "image" && task !== inferredTask) {
         showTaskSuggestion(text || "Transcribe this audio", inferredTask, requestedTask);
         return;
     }
