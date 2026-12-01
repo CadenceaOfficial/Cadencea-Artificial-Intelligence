@@ -4439,3 +4439,313 @@ body .app > footer .login-notice button {
     margin-right: 0;
     text-align: left;
 }
+
+/* Cadei teal, mint and cream palette. */
+:root,
+body:not(.dark) {
+    --bg: #ffffff;
+    --surface: #f3fbf8;
+    --surface-2: #e6f6f1;
+    --surface-3: #aeeed3;
+    --text: #163e3b;
+    --text-light: #3f716d;
+    --border: rgba(40, 122, 116, .2);
+    --accent: #287a74;
+    --accent2: #55a9a0;
+    --assistant: #ffffff;
+    --user: #e8f8f2;
+    --orange-glow: rgba(40, 122, 116, .14);
+    --highlight: #fff8b0;
+    --shadow: 0 15px 45px rgba(24, 77, 72, .12);
+}
+
+body,
+body:not(.dark) {
+    background: #fff;
+    color: #163e3b;
+}
+
+.app > header,
+body:not(.dark) .app > header {
+    background: #287a74 !important;
+    color: #fff;
+    box-shadow: 0 5px 18px rgba(24, 77, 72, .14);
+}
+
+.app > header .brand h1,
+.app > header .brand p,
+.header-login-button,
+.profile > button {
+    color: #fff;
+}
+
+.header-login-button {
+    border-color: rgba(255, 255, 255, .45);
+    background: rgba(255, 255, 255, .12);
+}
+
+#chat,
+body:not(.dark) #chat {
+    background: #fff !important;
+    color: #163e3b;
+}
+
+.message.ai,
+body:not(.dark) .message.ai {
+    border-color: rgba(40, 122, 116, .16);
+    background: #fff;
+    color: #163e3b;
+}
+
+.message.user,
+body:not(.dark) .message.user {
+    border-color: rgba(85, 169, 160, .28);
+    background: #e8f8f2;
+    color: #163e3b;
+}
+
+.app > footer,
+body:not(.dark) .app > footer {
+    border-top-color: rgba(40, 122, 116, .16) !important;
+    background: #fff !important;
+    color: #163e3b !important;
+}
+
+.app > footer .input-container {
+    border: 1.5px solid #287a74 !important;
+    background: #fff !important;
+    color: #163e3b !important;
+    box-shadow: 0 3px 16px rgba(40, 122, 116, .1) !important;
+}
+
+.app > footer .input-container:focus-within {
+    border-color: #287a74 !important;
+    box-shadow: 0 0 0 3px rgba(85, 169, 160, .2), 0 3px 16px rgba(40, 122, 116, .1) !important;
+}
+
+.app > footer #prompt,
+.app > footer #prompt:focus {
+    color: #287a74 !important;
+    caret-color: #287a74;
+    -webkit-text-fill-color: #287a74;
+}
+
+.app > footer #prompt::placeholder {
+    color: #55817c !important;
+    -webkit-text-fill-color: #55817c;
+}
+
+.app > footer #attach,
+.app > footer #stopResponse {
+    color: #287a74 !important;
+}
+
+.app > footer #send {
+    border: 1px solid #287a74 !important;
+    background: #287a74 !important;
+    color: #fff !important;
+    box-shadow: 0 3px 10px rgba(40, 122, 116, .2) !important;
+}
+
+.app > footer .footer-icon,
+.app > footer #attach img,
+.app > footer #stopResponse img {
+    filter: brightness(0) saturate(100%) invert(39%) sepia(17%) saturate(1260%) hue-rotate(127deg) brightness(91%) contrast(90%) !important;
+}
+
+.app > footer #send .footer-icon,
+.app > footer #send img {
+    filter: brightness(0) invert(1) !important;
+}
+
+.app > footer .footer-note,
+.app > footer .login-notice,
+.app > footer .login-notice button {
+    color: #3f716d !important;
+}
+
+.sidebar.sidebar.is-open,
+.sidebar.sidebar:hover,
+.sidebar.sidebar:focus-within {
+    border-color: rgba(40, 122, 116, .2) !important;
+    background: #f3fbf8 !important;
+    color: #163e3b !important;
+    box-shadow: 0 14px 40px rgba(24, 77, 72, .16) !important;
+}
+
+.sidebar.sidebar.is-open .sidebar-content,
+.sidebar.sidebar:hover .sidebar-content,
+.sidebar.sidebar:focus-within .sidebar-content,
+.sidebar .sidebar-account,
+.sidebar .sidebar-section-heading,
+.sidebar .sidebar-usage,
+.sidebar .sidebar-usage-note,
+.sidebar .sidebar-daily-usage,
+.sidebar .sidebar-actions,
+.sidebar .chat-list-title,
+.sidebar .chat-list-preview,
+.sidebar .chat-select-all {
+    color: #163e3b !important;
+}
+
+.sidebar-handle-line {
+    background: #287a74 !important;
+}
+
+.sidebar .sidebar-new-chat,
+.sidebar .sidebar-action,
+.sidebar .chat-select-mode-button,
+.sidebar .sidebar-theme-toggle {
+    border-color: rgba(40, 122, 116, .18) !important;
+    background: #fff !important;
+    color: #287a74 !important;
+}
+
+.sidebar .chat-list-item:hover,
+.sidebar .chat-list-item.active,
+.sidebar .chat-list-item.selected,
+.sidebar .sidebar-action:hover,
+.sidebar .sidebar-new-chat:hover {
+    border-color: rgba(85, 169, 160, .35) !important;
+    background: #e6f6f1 !important;
+    color: #163e3b !important;
+}
+
+.sidebar .chat-list-item.active,
+.sidebar .chat-list-item.selected {
+    box-shadow: inset 3px 0 #55a9a0;
+}
+
+.sidebar .chat-selection-toolbar,
+.sidebar .sidebar-settings-panel {
+    border-color: rgba(40, 122, 116, .16) !important;
+    background: #fff !important;
+    color: #163e3b !important;
+}
+
+.sidebar .sidebar-settings-panel label,
+.sidebar #userSettingsGuestNote,
+.sidebar .install-app-help,
+.sidebar .user-settings-storage-note {
+    color: #3f716d !important;
+}
+
+.sidebar .sidebar-settings-panel input,
+.sidebar .sidebar-settings-panel textarea {
+    border-color: rgba(40, 122, 116, .25) !important;
+    background: #fff !important;
+    color: #163e3b !important;
+}
+
+.sidebar .sidebar-settings-panel input:focus,
+.sidebar .sidebar-settings-panel textarea:focus {
+    border-color: #287a74 !important;
+    outline: 2px solid rgba(85, 169, 160, .2);
+}
+
+.sidebar .sidebar-settings-panel input::placeholder,
+.sidebar .sidebar-settings-panel textarea::placeholder {
+    color: #55817c !important;
+}
+
+.sidebar .sidebar-daily-usage span,
+.sidebar .sidebar-storage-bar > span {
+    border-color: rgba(40, 122, 116, .2);
+    background-color: #e6f6f1;
+}
+
+.sidebar .sidebar-storage-bar > span {
+    background: linear-gradient(90deg, #287a74, #55a9a0) !important;
+}
+
+.task-suggestion-banner {
+    border-color: rgba(40, 122, 116, .18) !important;
+    background: #f3fbf8 !important;
+    color: #163e3b !important;
+}
+
+.task-suggestion-actions button {
+    border-color: rgba(40, 122, 116, .22) !important;
+    background: #e6f6f1 !important;
+    color: #287a74 !important;
+}
+
+.task-suggestion-actions #acceptTaskSuggestion {
+    background: #287a74 !important;
+    color: #fff !important;
+}
+
+.image-gen-loading {
+    border-color: rgba(40, 122, 116, .28) !important;
+    background: linear-gradient(150deg, #fff, #f3fbf8 58%, #e6f6f1) !important;
+    box-shadow: 0 4px 18px rgba(40, 122, 116, .12) !important;
+}
+
+.image-gen-loading::before {
+    background: linear-gradient(105deg, transparent 43%, rgba(85, 169, 160, .05) 47%, rgba(40, 122, 116, .2) 50%, rgba(174, 238, 211, .55) 52%, transparent 56%) !important;
+}
+
+.image-gen-loading .image-gen-loading-copy,
+.image-gen-loading .image-gen-bolt,
+.image-gen-percent {
+    color: #287a74 !important;
+    text-shadow: 0 1px 8px rgba(40, 122, 116, .1) !important;
+}
+
+.image-gen-progress {
+    border-color: rgba(40, 122, 116, .24) !important;
+    background: #e6f6f1 !important;
+}
+
+.image-gen-progress-fill {
+    background: linear-gradient(90deg, #287a74, #55a9a0 70%, #aeeed3) !important;
+    box-shadow: 0 0 10px rgba(85, 169, 160, .3) !important;
+}
+
+.image-gen-progress-note { color: #3f716d !important; }
+
+.message-content .generated-image-download {
+    border-color: rgba(40, 122, 116, .55) !important;
+    background: rgba(40, 122, 116, .95) !important;
+    box-shadow: 0 4px 16px rgba(24, 77, 72, .24) !important;
+    color: #fff !important;
+}
+
+.message-content .generated-image-download:hover,
+.message-content .generated-image-download:focus-visible {
+    background: #55a9a0 !important;
+    color: #123d39 !important;
+}
+
+.message-content .generated-image-download:focus-visible {
+    outline-color: #aeeed3 !important;
+}
+
+.image-gen-loading .image-gen-bolt {
+    animation-name: image-lightning-pulse-teal;
+}
+
+@keyframes image-lightning-pulse-teal {
+    from { filter: drop-shadow(0 0 2px rgba(40, 122, 116, .18)); transform: scale(.92); }
+    to { filter: drop-shadow(0 0 8px rgba(85, 169, 160, .42)); transform: scale(1.12); }
+}
+
+:focus-visible {
+    outline-color: #55a9a0;
+}
+
+/* Use the cream swatch for selected states and keep voice capture on-theme. */
+.sidebar .chat-list-item.active,
+.sidebar .chat-list-item.selected,
+.sidebar .chat-select-mode-button[aria-pressed="true"],
+.sidebar .sidebar-daily-usage span:first-child {
+    border-color: rgba(40, 122, 116, .35) !important;
+    background: #fff8b0 !important;
+    color: #163e3b !important;
+}
+
+#send.voice-recording {
+    border-color: #287a74 !important;
+    background: linear-gradient(135deg, #287a74, #55a9a0) !important;
+    box-shadow: 0 0 0 5px rgba(85, 169, 160, .16), 0 0 26px rgba(85, 169, 160, .48) !important;
+}
