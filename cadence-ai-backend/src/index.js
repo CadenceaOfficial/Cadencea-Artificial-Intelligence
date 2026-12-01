@@ -646,12 +646,14 @@ export async function generateImage(prompt, env, requestSignal) {
     failureCode = "QUOTA";
   } else if (statuses.some((value) => /429|RATE_LIMIT|CONCURRENT_REQUEST/.test(value))) {
     failureCode = "RATE_LIMITED";
+  } else if (failures.some((failure) => failure.errorName === "TimeoutError")) {
+    failureCode = "TIMEOUT";
   } else if (statuses.some((value) => /SAFETY|CONTENT_POLICY|PROHIBITED|NSFW/.test(value))) {
     failureCode = "SAFETY_BLOCKED";
   } else if (statuses.some((value) => /400|422|INVALID/.test(value))) {
     failureCode = "INVALID_REQUEST";
   } else if (statuses.some((value) => /5\d\d|TIMEOUT|UNAVAILABLE|OVERLOAD|SERVER_ERROR|CONNECTION_ERROR/.test(value))
-    || failures.some((failure) => /TimeoutError|AbortError|TypeError/.test(failure.errorName || ""))) {
+    || failures.some((failure) => /AbortError|TypeError/.test(failure.errorName || ""))) {
     failureCode = "OVERLOADED";
   } else if (statuses.some((value) => /NO_IMAGE_OUTPUT/.test(value))) {
     failureCode = "NO_IMAGE";
@@ -661,16 +663,17 @@ export async function generateImage(prompt, env, requestSignal) {
 
 function imageGenerationErrorMessage(failureCode) {
   const messages = {
-    NOT_CONFIGURED: "Image generation isn't configured yet. Ask the app owner to add the NVIDIA_API_KEY secret to the Worker.",
-    KEY_INVALID: "NVIDIA didn't authenticate the image API key. Check that Cloudflare has the active NVIDIA key without quotes or a Bearer prefix.",
-    KEY_PERMISSION: "NVIDIA denied access to FLUX.1-schnell. Check that this key is enabled for NVIDIA's hosted model API.",
-    RATE_LIMITED: "NVIDIA is limiting image requests right now. Wait a little and try again.",
-    QUOTA: "The NVIDIA account has reached its image usage limit. Check its usage settings.",
-    INVALID_REQUEST: "NVIDIA couldn't use that image prompt. Try a simpler description.",
-    OVERLOADED: "Image generation is temporarily busy. Please try again in a little while.",
+    NOT_CONFIGURED: "Image creation isn't configured yet. Please ask the app owner for help.",
+    KEY_INVALID: "Image creation couldn't authenticate right now. Please try again later.",
+    KEY_PERMISSION: "Image creation is currently unavailable. Please ask the app owner for help.",
+    RATE_LIMITED: "Image creation is busy right now. Please wait a little and try again.",
+    QUOTA: "The image service has reached its current usage limit. Please try again later.",
+    INVALID_REQUEST: "That image prompt couldn't be used. Try a simpler description.",
+    OVERLOADED: "Image creation is temporarily busy. Please try again in a little while.",
+    TIMEOUT: "Image creation is taking longer than expected. Please try again soon.",
     SAFETY_BLOCKED: "The image request couldn't be completed. Try a different description.",
-    NO_IMAGE: "NVIDIA returned no image. Please try a different description.",
-    UNAVAILABLE: "The NVIDIA image service is unavailable right now. Please try again later.",
+    NO_IMAGE: "No image was returned. Please try a different description.",
+    UNAVAILABLE: "Image creation is unavailable right now. Please try again later.",
   };
   return messages[failureCode] || messages.UNAVAILABLE;
 }
