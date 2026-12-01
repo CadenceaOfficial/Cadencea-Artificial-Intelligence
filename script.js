@@ -1896,9 +1896,8 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
                 imageProgressTimer = null;
                 return;
             }
-            const increment = Math.max(1, Math.ceil((92 - imageProgressValue) * 0.09));
-            updateImageProgress(imageProgressValue + increment);
-        }, 500);
+            updateImageProgress(imageProgressValue + 1);
+        }, 900);
     } else {
         typing.innerHTML = `
             <div class="typing">

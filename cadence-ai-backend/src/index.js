@@ -19,7 +19,8 @@ const MAX_DOCUMENT_TEXT_CHARS = 9_000;
 const MAX_PROFILE_ABOUT_CHARS = 3_000;
 const MAX_CUSTOM_INSTRUCTIONS_CHARS = 4_000;
 const PROVIDER_TIMEOUT_MS = 30_000;
-const IMAGE_PROVIDER_TIMEOUT_MS = 120_000;
+const FAST_IMAGE_PROVIDER_TIMEOUT_MS = 20_000;
+const FALLBACK_IMAGE_PROVIDER_TIMEOUT_MS = 90_000;
 const MAX_SIGNING_KEYS_RESPONSE_BYTES = 128 * 1024;
 const MAX_PROVIDER_RESPONSE_BYTES = 6 * 1024 * 1024;
 const QUOTA_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,6 +59,7 @@ const CHAT_TASK_ROUTES = Object.freeze({
   ],
 });
 const NVIDIA_FLUX_IMAGE_ENDPOINT = "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell";
+const NVIDIA_FLUX_3_IMAGE_ENDPOINT = "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein";
 const TASK_KEYS = new Set(["auto", ...Object.keys(CHAT_TASK_ROUTES), "image", "transcribe-fast", "transcribe-accurate"]);
 
 let signingKeysCache = null;
@@ -584,24 +586,40 @@ export function normalizeNvidiaImage(payload) {
     : { failureCode: "NO_IMAGE" };
 }
 
-export async function generateImage(prompt, env, requestSignal) {
-  const configuredKey = String(env.NVIDIA_API_KEY || env.FLUX_API_KEY || "").trim();
+function cleanNvidiaApiKey(value) {
+  const configuredKey = String(value || "").trim();
   const unquotedKey = configuredKey.length >= 2 &&
       ["'", '"'].includes(configuredKey[0]) && configuredKey[0] === configuredKey.at(-1)
     ? configuredKey.slice(1, -1).trim()
     : configuredKey;
-  const apiKey = unquotedKey.replace(/^Bearer\s+/i, "").trim();
-  if (!apiKey) return { failureCode: "NOT_CONFIGURED" };
+  return unquotedKey.replace(/^Bearer\s+/i, "").trim();
+}
 
+function classifyImageFailure(failures) {
+  const statuses = failures.map((failure) => String(failure.status || "") + " " + String(failure.providerStatus || "")).map(value => value.toUpperCase());
+  if (statuses.some((value) => /401|UNAUTHENTICATED|UNAUTHORIZED|INVALID_API_KEY|AUTHENTICATION/.test(value))) return "KEY_INVALID";
+  if (statuses.some((value) => /403|FORBIDDEN|PERMISSION|INSUFFICIENT_SCOPE|MODEL_NOT_ALLOWED/.test(value))) return "KEY_PERMISSION";
+  if (statuses.some((value) => /402|INSUFFICIENT_CREDITS|PAYMENT_REQUIRED|QUOTA|CREDIT/.test(value))) return "QUOTA";
+  if (statuses.some((value) => /429|RATE_LIMIT|CONCURRENT_REQUEST/.test(value))) return "RATE_LIMITED";
+  if (failures.some((failure) => failure.errorName === "TimeoutError")) return "TIMEOUT";
+  if (statuses.some((value) => /SAFETY|CONTENT_POLICY|PROHIBITED|NSFW/.test(value))) return "SAFETY_BLOCKED";
+  if (statuses.some((value) => /400|422|INVALID/.test(value))) return "INVALID_REQUEST";
+  if (statuses.some((value) => /5\d\d|TIMEOUT|UNAVAILABLE|OVERLOAD|SERVER_ERROR|CONNECTION_ERROR/.test(value))
+    || failures.some((failure) => /AbortError|TypeError/.test(failure.errorName || ""))) return "OVERLOADED";
+  if (statuses.some((value) => /NO_IMAGE_OUTPUT/.test(value))) return "NO_IMAGE";
+  return "UNAVAILABLE";
+}
+
+async function requestNvidiaImage({ prompt, apiKey, endpoint, providerName, timeoutMs, requestSignal, requestBody }) {
   const failures = [];
-  const operationTimeoutSignal = AbortSignal.timeout(IMAGE_PROVIDER_TIMEOUT_MS);
+  const operationTimeoutSignal = AbortSignal.timeout(timeoutMs);
   const operationSignal = requestSignal
     ? AbortSignal.any([requestSignal, operationTimeoutSignal])
     : operationTimeoutSignal;
   try {
     if (operationSignal.aborted) throw operationSignal.reason;
     const payload = await postJson(
-      NVIDIA_FLUX_IMAGE_ENDPOINT,
+      endpoint,
       {
         method: "POST",
         headers: {
@@ -609,56 +627,78 @@ export async function generateImage(prompt, env, requestSignal) {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({
-          prompt,
-          width: 1024,
-          height: 1024,
-          steps: 4,
-          samples: 1,
-          mode: "base",
-        }),
+        body: JSON.stringify(requestBody),
       },
-      "NVIDIA FLUX.1-schnell image generation",
+      providerName,
       operationSignal,
       (status, providerStatus) => {
         failures.push({ status, providerStatus });
       },
-      IMAGE_PROVIDER_TIMEOUT_MS,
+      timeoutMs,
     );
 
     const normalized = normalizeNvidiaImage(payload);
     if (normalized.image || normalized.failureCode === "SAFETY_BLOCKED") return normalized;
     failures.push({ providerStatus: "NO_IMAGE_OUTPUT" });
-    console.warn("NVIDIA FLUX.1-schnell returned no usable image output");
+    console.warn(providerName + " returned no usable image output");
   } catch (error) {
     if (requestSignal?.aborted) throw error;
     failures.push({ errorName: error instanceof Error ? error.name : "unknown" });
-    console.error("NVIDIA FLUX.1-schnell image generation failed", error instanceof Error ? error.name : "unknown error");
+    console.error(providerName + " image generation failed", error instanceof Error ? error.name : "unknown error");
   }
 
-  const statuses = failures.map((failure) => `${failure.status || ""} ${failure.providerStatus || ""}`.toUpperCase());
-  let failureCode = "UNAVAILABLE";
-  if (statuses.some((value) => /401|UNAUTHENTICATED|UNAUTHORIZED|INVALID_API_KEY|AUTHENTICATION/.test(value))) {
-    failureCode = "KEY_INVALID";
-  } else if (statuses.some((value) => /403|FORBIDDEN|PERMISSION|INSUFFICIENT_SCOPE|MODEL_NOT_ALLOWED/.test(value))) {
-    failureCode = "KEY_PERMISSION";
-  } else if (statuses.some((value) => /402|INSUFFICIENT_CREDITS|PAYMENT_REQUIRED|QUOTA|CREDIT/.test(value))) {
-    failureCode = "QUOTA";
-  } else if (statuses.some((value) => /429|RATE_LIMIT|CONCURRENT_REQUEST/.test(value))) {
-    failureCode = "RATE_LIMITED";
-  } else if (failures.some((failure) => failure.errorName === "TimeoutError")) {
-    failureCode = "TIMEOUT";
-  } else if (statuses.some((value) => /SAFETY|CONTENT_POLICY|PROHIBITED|NSFW/.test(value))) {
-    failureCode = "SAFETY_BLOCKED";
-  } else if (statuses.some((value) => /400|422|INVALID/.test(value))) {
-    failureCode = "INVALID_REQUEST";
-  } else if (statuses.some((value) => /5\d\d|TIMEOUT|UNAVAILABLE|OVERLOAD|SERVER_ERROR|CONNECTION_ERROR/.test(value))
-    || failures.some((failure) => /AbortError|TypeError/.test(failure.errorName || ""))) {
-    failureCode = "OVERLOADED";
-  } else if (statuses.some((value) => /NO_IMAGE_OUTPUT/.test(value))) {
-    failureCode = "NO_IMAGE";
+  return { failureCode: classifyImageFailure(failures) };
+}
+
+export async function generateImage(prompt, env, requestSignal) {
+  const schnellKey = cleanNvidiaApiKey(env.FLUX_API_KEY || env.NVIDIA_API_KEY);
+  const flux3Key = cleanNvidiaApiKey(env.FLUX_3_API_KEY);
+  if (!schnellKey && !flux3Key) return { failureCode: "NOT_CONFIGURED" };
+
+  let primaryResult = null;
+  if (schnellKey) {
+    primaryResult = await requestNvidiaImage({
+      prompt,
+      apiKey: schnellKey,
+      endpoint: NVIDIA_FLUX_IMAGE_ENDPOINT,
+      providerName: "NVIDIA FLUX.1-schnell",
+      timeoutMs: FAST_IMAGE_PROVIDER_TIMEOUT_MS,
+      requestSignal,
+      requestBody: {
+        prompt,
+        width: 1024,
+        height: 1024,
+        steps: 4,
+        samples: 1,
+        mode: "base",
+      },
+    });
+    if (primaryResult.image || primaryResult.failureCode === "SAFETY_BLOCKED") return primaryResult;
+    if (!flux3Key || prompt.length > 2_000) return primaryResult;
+    console.warn("Primary image route failed; trying the configured fallback", primaryResult.failureCode);
   }
-  return { failureCode };
+
+  if (!flux3Key) return primaryResult || { failureCode: "NOT_CONFIGURED" };
+
+  return requestNvidiaImage({
+    prompt,
+    apiKey: flux3Key,
+    endpoint: NVIDIA_FLUX_3_IMAGE_ENDPOINT,
+    providerName: "NVIDIA FLUX 3",
+    timeoutMs: FALLBACK_IMAGE_PROVIDER_TIMEOUT_MS,
+    requestSignal,
+    requestBody: {
+      mode: "Image Generation",
+      prompt,
+      width: 1024,
+      height: 1024,
+      cfg_scale: 3.5,
+      image: null,
+      samples: 1,
+      seed: 0,
+      steps: 50,
+    },
+  });
 }
 
 function imageGenerationErrorMessage(failureCode) {
