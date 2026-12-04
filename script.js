@@ -149,14 +149,16 @@ let chatHistoryReady = false;
 let loadedChatHistoryFor = null;
 let chatHistoryLoadPromise = null;
 let chatHistoryLoadUserId = null;
+let chatHistoryLoadIssue = false;
 let sendWaveTimer = null;
 const messagesByChatId = new Map();
 const temporaryChatIds = new Set();
 const startedConversationChatIds = new Set();
 const pendingChatWrites = new Map();
 const DEVICE_IMAGE_DB_NAME = "cadei-device-images";
-const DEVICE_IMAGE_DB_VERSION = 1;
+const DEVICE_IMAGE_DB_VERSION = 2;
 const DEVICE_IMAGE_STORE_NAME = "images";
+const DEVICE_CHAT_STORE_NAME = "chat-messages";
 const DEVICE_IMAGE_CONSENT_KEY = "cadei-device-image-storage-consent-v1";
 let deviceImageDbPromise = null;
 const deviceImageObjectUrls = new Set();
@@ -302,6 +304,9 @@ function openDeviceImageDatabase() {
             if (!database.objectStoreNames.contains(DEVICE_IMAGE_STORE_NAME)) {
                 database.createObjectStore(DEVICE_IMAGE_STORE_NAME, { keyPath: "id" });
             }
+            if (!database.objectStoreNames.contains(DEVICE_CHAT_STORE_NAME)) {
+                database.createObjectStore(DEVICE_CHAT_STORE_NAME, { keyPath: "id" });
+            }
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error || new Error("Could not open device image storage."));
@@ -312,6 +317,84 @@ function openDeviceImageDatabase() {
     });
 
     return deviceImageDbPromise;
+}
+
+function deviceChatCacheRecord(userId, chatId, message, synced) {
+    return {
+        id: JSON.stringify([userId, message.id]),
+        userId,
+        chatId,
+        messageId: message.id,
+        text: String(message.text || ""),
+        sender: message.sender === "ai" ? "ai" : "user",
+        time: timestampMillis(message.time) || Date.now(),
+        chatTitle: typeof message.chatTitle === "string" ? message.chatTitle : null,
+        pinned: message.pinned === true,
+        synced: Boolean(synced)
+    };
+}
+
+function saveDeviceChatCacheMessage(userId, chatId, message, synced) {
+    if (!window.indexedDB || !userId || !chatId || !message?.id) {
+        return Promise.reject(new Error("Signed-in chat storage is unavailable."));
+    }
+    const record = deviceChatCacheRecord(userId, chatId, message, synced);
+    return openDeviceImageDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(DEVICE_CHAT_STORE_NAME, "readwrite");
+        transaction.objectStore(DEVICE_CHAT_STORE_NAME).put(record);
+        transaction.oncomplete = () => resolve(record);
+        transaction.onerror = () => reject(transaction.error || new Error("The chat could not be cached on this device."));
+        transaction.onabort = () => reject(transaction.error || new Error("The local chat save was interrupted."));
+    }));
+}
+
+function readDeviceChatCache(userId) {
+    if (!window.indexedDB || !userId) return Promise.resolve([]);
+    return openDeviceImageDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(DEVICE_CHAT_STORE_NAME, "readonly");
+        const request = transaction.objectStore(DEVICE_CHAT_STORE_NAME).getAll();
+        request.onsuccess = () => resolve(request.result.filter(record => record.userId === userId));
+        request.onerror = () => reject(request.error || new Error("Saved chats could not be read from this device."));
+    }));
+}
+
+function replaceDeviceChatCacheForUser(userId, records) {
+    if (!window.indexedDB || !userId) return Promise.resolve();
+    return openDeviceImageDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(DEVICE_CHAT_STORE_NAME, "readwrite");
+        const store = transaction.objectStore(DEVICE_CHAT_STORE_NAME);
+        const request = store.openCursor();
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (cursor) {
+                if (cursor.value.userId === userId) cursor.delete();
+                cursor.continue();
+                return;
+            }
+            records.forEach(record => store.put(record));
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("The chat cache could not be refreshed."));
+        transaction.onabort = () => reject(transaction.error || new Error("The chat cache refresh was interrupted."));
+    }));
+}
+
+function deleteDeviceChatCacheForChats(userId, chatIds) {
+    if (!window.indexedDB || !userId || !chatIds.length) return Promise.resolve();
+    const ids = new Set(chatIds);
+    return openDeviceImageDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(DEVICE_CHAT_STORE_NAME, "readwrite");
+        const request = transaction.objectStore(DEVICE_CHAT_STORE_NAME).openCursor();
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            if (cursor.value.userId === userId && ids.has(cursor.value.chatId)) cursor.delete();
+            cursor.continue();
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("Deleted chat copies could not be removed from this device."));
+        transaction.onabort = () => reject(transaction.error || new Error("Local chat cleanup was interrupted."));
+    }));
 }
 
 async function imageSourceToBlob(source) {
@@ -775,9 +858,9 @@ function updateSidebarAccount(user) {
 
 function getTimeAwareGreeting() {
     const hour = new Date().getHours();
-    const timeGreeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-    const greetingName = currentUserName && currentUserName !== "You" ? `, ${currentUserName}` : "";
-    return `${timeGreeting}${greetingName}`;
+    const greetingName = currentUserName && currentUserName !== "You" ? currentUserName : "";
+    if (hour >= 19 || hour < 5) return "Hello, night owl";
+    return greetingName ? "Hello, " + greetingName : "Hello";
 }
 
 function closeSidebar() {
@@ -1330,6 +1413,8 @@ async function persistGeneratedChatTitle(chatId, messageId, title, userId) {
     refreshChatSessions();
     renderChatList();
     if (isTemporaryChat(chatId)) return;
+    void saveDeviceChatCacheMessage(userId, chatId, titleMessage, true)
+        .catch(error => console.warn("The chat title could not be saved on this device.", error));
 
     try {
         await updateDoc(
@@ -1505,6 +1590,8 @@ async function setChatPinned(session, pinned) {
         await updateDoc(doc(db, "Users", currentUserId, "Chats", pinRecord.id), {
             pinned: Boolean(pinned)
         });
+        await saveDeviceChatCacheMessage(currentUserId, session.id, pinRecord, true)
+            .catch(error => console.warn("The pin state could not be saved on this device.", error));
     } catch (error) {
         pinRecord.pinned = previousValue;
         refreshChatSessions();
@@ -1681,6 +1768,8 @@ async function renameChatSession(session) {
     if (currentUserId && !isTemporaryChat(session.id) && titleMessage.id) {
         try {
             await updateDoc(doc(db, "Users", currentUserId, "Chats", titleMessage.id), { chatTitle: newTitle });
+            await saveDeviceChatCacheMessage(currentUserId, session.id, titleMessage, true)
+                .catch(error => console.warn("The renamed title could not be saved on this device.", error));
         } catch (error) {
             console.warn("Chat title could not be saved.", error);
         }
@@ -1788,6 +1877,9 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     if (currentUserId !== userId) return;
     deleteDeviceImagesForChats(persistentIds).catch(error => {
         console.warn("Images for deleted chats could not be removed from this device.", error);
+    });
+    deleteDeviceChatCacheForChats(userId, persistentIds).catch(error => {
+        console.warn("Deleted chat copies could not be removed from this device.", error);
     });
     isDeletingChats = false;
     persistentIds.forEach(chatId => {
@@ -2014,12 +2106,19 @@ function chatMemoryFor(chatId, currentPrompt = "") {
 
 function updateChatSyncStatus() {
     if (!chatSyncStatus) return;
-    const hasPendingWrites = currentUserId
-        && [...pendingChatWrites.values()].some(write => write.userId === currentUserId);
+    const pendingWrites = currentUserId
+        ? [...pendingChatWrites.values()].filter(write => write.userId === currentUserId)
+        : [];
+    const hasPendingWrites = pendingWrites.length > 0;
+    const hasLocalCopies = pendingWrites.every(write => write.deviceCached === true);
     chatSyncStatus.textContent = hasPendingWrites
-        ? "A chat could not sync to your account yet. It is still visible in this sidebar on this device."
-        : "";
-    chatSyncStatus.hidden = !hasPendingWrites;
+        ? hasLocalCopies
+            ? "A chat could not sync to your account yet. Its saved copy is still on this device."
+            : "A chat could not sync or save a device copy. Check your connection and available storage."
+        : chatHistoryLoadIssue
+            ? "Cloud history could not load. Showing the chats saved on this device."
+            : "";
+    chatSyncStatus.hidden = !hasPendingWrites && !chatHistoryLoadIssue;
 }
 
 async function retryPendingChatWrites(userId = currentUserId) {
@@ -2036,11 +2135,22 @@ async function retryPendingChatWrites(userId = currentUserId) {
             if (pendingChatWrites.get(messageId) === write) pendingChatWrites.delete(messageId);
             const messages = messagesByChatId.get(write.chatId) || [];
             if (!messages.some(message => message.id === messageId)) {
-                messages.push({ id: messageId, text: write.text, sender: write.sender, time: Date.now() });
+                messages.push({
+                    id: messageId,
+                    text: write.text,
+                    sender: write.sender,
+                    time: write.time || Date.now()
+                });
                 messagesByChatId.set(write.chatId, messages);
                 refreshChatSessions();
                 renderChatList();
             }
+            await saveDeviceChatCacheMessage(
+                userId,
+                write.chatId,
+                { id: messageId, text: write.text, sender: write.sender, time: write.time || Date.now() },
+                true
+            ).catch(error => console.warn("The synced chat could not refresh its on-device copy.", error));
         } catch (error) {
             console.warn("A saved chat is still waiting to sync.", error);
         }
@@ -2072,8 +2182,14 @@ async function saveMessage(text, sender, chatId = activeChatId) {
     refreshChatSessions();
     renderChatList();
 
-    const pendingWrite = { userId, chatId, text, sender };
+    const pendingWrite = { userId, chatId, text, sender, time: savedAt, deviceCached: false };
     pendingChatWrites.set(messageId, pendingWrite);
+    try {
+        await saveDeviceChatCacheMessage(userId, chatId, localMessage, false);
+        pendingWrite.deviceCached = true;
+    } catch (error) {
+        console.warn("This chat could not be cached on the device.", error);
+    }
     try {
         await setDoc(
             doc(db, "Users", userId, "Chats", messageId),
@@ -2084,6 +2200,8 @@ async function saveMessage(text, sender, chatId = activeChatId) {
             }
         );
         if (pendingChatWrites.get(messageId) === pendingWrite) pendingChatWrites.delete(messageId);
+        await saveDeviceChatCacheMessage(userId, chatId, localMessage, true)
+            .catch(error => console.warn("The synced chat could not refresh its on-device copy.", error));
         updateChatSyncStatus();
         console.log("Firebase: Message saved.");
     } catch (error) {
@@ -2102,15 +2220,89 @@ async function saveMessage(text, sender, chatId = activeChatId) {
 async function loadOldChats(userId = currentUserId) {
     if (!userId) return;
 
+    const activeTemporaryChatId = isTemporaryChat() ? activeChatId : null;
+    const temporaryMessages = [...temporaryChatIds]
+        .map(chatId => [chatId, messagesByChatId.get(chatId)])
+        .filter(([, messages]) => messages);
+    const fallbackRecords = new Map();
+    const preserveAccountMemory = loadedChatHistoryFor === userId || chatHistoryLoadIssue;
+    if (preserveAccountMemory) {
+        messagesByChatId.forEach((messages, chatId) => {
+            if (isTemporaryChat(chatId)) return;
+            messages.forEach(message => {
+                fallbackRecords.set(
+                    message.id,
+                    deviceChatCacheRecord(userId, chatId, message, true)
+                );
+            });
+        });
+    }
+
+    for (const [messageId, write] of pendingChatWrites) {
+        if (write.userId !== userId) continue;
+        const localMessage = (messagesByChatId.get(write.chatId) || [])
+            .find(message => message.id === messageId);
+        if (localMessage) {
+            fallbackRecords.set(messageId, deviceChatCacheRecord(userId, write.chatId, localMessage, false));
+        } else {
+            fallbackRecords.set(messageId, deviceChatCacheRecord(
+                userId,
+                write.chatId,
+                { id: messageId, text: write.text, sender: write.sender, time: write.time },
+                false
+            ));
+        }
+    }
+
+    messagesByChatId.clear();
+    temporaryMessages.forEach(([chatId, messages]) => messagesByChatId.set(chatId, messages));
+
+    let cachedMessages = [];
+    try {
+        cachedMessages = await readDeviceChatCache(userId);
+    } catch (error) {
+        console.warn("On-device chat history could not be read.", error);
+    }
+    if (currentUserId !== userId) return;
+
+    cachedMessages.forEach(record => fallbackRecords.set(record.messageId, record));
+    fallbackRecords.forEach(record => {
+        const messages = messagesByChatId.get(record.chatId) || [];
+        if (!messages.some(message => message.id === record.messageId)) {
+            messages.push({
+                id: record.messageId,
+                text: record.text,
+                sender: record.sender,
+                time: record.time,
+                chatTitle: record.chatTitle,
+                pinned: record.pinned
+            });
+            messagesByChatId.set(record.chatId, messages);
+        }
+        if (!record.synced && !pendingChatWrites.has(record.messageId)) {
+            pendingChatWrites.set(record.messageId, {
+                userId,
+                chatId: record.chatId,
+                text: record.text,
+                sender: record.sender,
+                time: record.time,
+                deviceCached: true
+            });
+        }
+    });
+    refreshChatSessions();
+    renderChatList();
+
     try {
         const chatsRef = collection(db, "Users", userId, "Chats");
         const snapshot = await getDocs(chatsRef);
         if (currentUserId !== userId) return;
 
-        const activeTemporaryChatId = isTemporaryChat() ? activeChatId : null;
-        const temporaryMessages = [...temporaryChatIds]
+        const preservedTemporaryMessages = [...temporaryChatIds]
             .map(chatId => [chatId, messagesByChatId.get(chatId)])
             .filter(([, messages]) => messages);
+        const remoteRecords = [];
+        const remoteMessageIds = new Set();
         messagesByChatId.clear();
 
         snapshot.docs.forEach(docSnap => {
@@ -2119,20 +2311,50 @@ async function loadOldChats(userId = currentUserId) {
             if (!message) return;
 
             const chatId = chatIdFromMessageDocId(docSnap.id, data);
+            remoteMessageIds.add(docSnap.id);
             const messages = messagesByChatId.get(chatId) || [];
-            messages.push({
-                id: docSnap.id,
-                ...message
-            });
+            const storedMessage = { id: docSnap.id, ...message };
+            messages.push(storedMessage);
             messagesByChatId.set(chatId, messages);
+            remoteRecords.push(deviceChatCacheRecord(userId, chatId, storedMessage, true));
+            pendingChatWrites.delete(docSnap.id);
         });
 
-        temporaryMessages.forEach(([chatId, messages]) => messagesByChatId.set(chatId, messages));
+        preservedTemporaryMessages.forEach(([chatId, messages]) => messagesByChatId.set(chatId, messages));
+
+        const pendingRecords = [];
+        for (const [messageId, record] of fallbackRecords) {
+            if (record.synced || remoteMessageIds.has(messageId)) continue;
+            const messages = messagesByChatId.get(record.chatId) || [];
+            if (!messages.some(message => message.id === messageId)) {
+                messages.push({
+                    id: messageId,
+                    text: record.text,
+                    sender: record.sender,
+                    time: record.time,
+                    chatTitle: record.chatTitle,
+                    pinned: record.pinned
+                });
+                messagesByChatId.set(record.chatId, messages);
+            }
+            pendingChatWrites.set(messageId, {
+                userId,
+                chatId: record.chatId,
+                text: record.text,
+                sender: record.sender,
+                time: record.time,
+                deviceCached: true
+            });
+            pendingRecords.push(record);
+        }
 
         messagesByChatId.forEach(messages => {
             messages.sort((left, right) => timestampMillis(left.time) - timestampMillis(right.time));
         });
+        await replaceDeviceChatCacheForUser(userId, [...remoteRecords, ...pendingRecords])
+            .catch(error => console.warn("Cloud history loaded, but its local copy could not be refreshed.", error));
 
+        chatHistoryLoadIssue = false;
         refreshChatSessions();
 
         const tabFeatureWasInitialized = readStoredChatTabState(
@@ -2142,7 +2364,7 @@ async function loadOldChats(userId = currentUserId) {
         const chatIdToRestore = restoreChatIdForTab(userId);
         if (activeTemporaryChatId) {
             openChat(activeTemporaryChatId);
-        } else if (chatIdToRestore) {
+        } else if (chatIdToRestore && messagesByChatId.has(chatIdToRestore)) {
             openChat(chatIdToRestore);
         } else if (!tabFeatureWasInitialized && pageNavigationType === "reload" && chatSessions.length) {
             openChat(chatSessions[0].id);
@@ -2150,22 +2372,28 @@ async function loadOldChats(userId = currentUserId) {
             startNewChat();
         }
         writeStoredChatTabState("localStorage", CHAT_TAB_FEATURE_KEY, { initialized: true });
+        updateChatSyncStatus();
+        void retryPendingChatWrites(userId);
 
-        console.log(`Firebase: Loaded ${chatSessions.length} chat sessions.`);
+        console.log("Firebase: Loaded " + chatSessions.length + " chat sessions.");
     } catch (error) {
         if (currentUserId !== userId) return;
 
         console.error("Firebase Load Error:", error);
+        chatHistoryLoadIssue = true;
         refreshChatSessions();
-        const activeTemporaryChatId = isTemporaryChat() ? activeChatId : null;
-        const temporaryMessages = [...temporaryChatIds]
-            .map(chatId => [chatId, messagesByChatId.get(chatId)])
-            .filter(([, messages]) => messages);
-        messagesByChatId.clear();
-        temporaryMessages.forEach(([chatId, messages]) => messagesByChatId.set(chatId, messages));
-        refreshChatSessions();
-        if (activeTemporaryChatId) openChat(activeTemporaryChatId);
-        else startNewChat();
+
+        const chatIdToRestore = restoreChatIdForTab(userId);
+        if (activeTemporaryChatId) {
+            openChat(activeTemporaryChatId);
+        } else if (chatIdToRestore && messagesByChatId.has(chatIdToRestore)) {
+            openChat(chatIdToRestore);
+        } else {
+            const savedSession = chatSessions.find(session => !isTemporaryChat(session.id));
+            if (savedSession) openChat(savedSession.id);
+            else startNewChat();
+        }
+        updateChatSyncStatus();
     }
 }
 
@@ -2184,8 +2412,8 @@ async function ensureChatHistoryLoaded(userId = currentUserId) {
     try {
         await loadPromise;
         if (currentUserId === userId) {
-            loadedChatHistoryFor = userId;
-            chatHistoryReady = true;
+            loadedChatHistoryFor = chatHistoryLoadIssue ? null : userId;
+            chatHistoryReady = !chatHistoryLoadIssue;
         }
     } finally {
         if (chatHistoryLoadPromise === loadPromise) {
@@ -2332,7 +2560,9 @@ saveUserSettingsButton?.addEventListener("click", saveUserPreferences);
 input?.addEventListener("input", resizePrompt);
 window.addEventListener("resize", resizePrompt);
 window.addEventListener("online", () => {
-    if (currentUserId) void retryPendingChatWrites(currentUserId);
+    if (!currentUserId) return;
+    if (chatHistoryLoadIssue) void ensureChatHistoryLoaded(currentUserId);
+    else void retryPendingChatWrites(currentUserId);
 });
 temporaryChatToggle?.addEventListener("click", () => {
     if (!activeChatId || startedConversationChatIds.has(activeChatId)
@@ -2370,6 +2600,7 @@ onAuthStateChanged(auth, async (user) => {
             stopResponseButton.hidden = true;
         }
         currentUserId = null;
+        chatHistoryLoadIssue = false;
         updateChatSyncStatus();
         chatHistoryReady = false;
         loadedChatHistoryFor = null;
@@ -2399,6 +2630,9 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     if (currentUserId !== user.uid) {
+        chatHistoryLoadIssue = false;
+        loadedChatHistoryFor = null;
+        chatHistoryReady = false;
         activeRequestController?.abort();
         activeRequestController = null;
         isSending = false;
@@ -2423,6 +2657,7 @@ onAuthStateChanged(auth, async (user) => {
 
 window.addEventListener("focus", () => {
     refreshDailyUsage();
+    if (currentUserId && chatHistoryLoadIssue) void ensureChatHistoryLoaded(currentUserId);
 });
 
 if (sidebarToggle) {
