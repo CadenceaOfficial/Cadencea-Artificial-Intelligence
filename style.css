@@ -6929,3 +6929,200 @@ body.send-wave-effect {
         animation: none !important;
     }
 }
+
+/* Compact, balanced Cadei chat controls and Android friendly typography. */
+html body,
+html body .app,
+html body .sidebar {
+    font-size: 13px !important;
+}
+
+.app > header,
+body.dark .app > header,
+body:not(.dark) .app > header {
+    border-bottom: 0 !important;
+    background: var(--ui-bg) !important;
+    color: var(--ui-primary) !important;
+    box-shadow: none !important;
+}
+
+.app > header .brand h1 { font-size: 17px !important; }
+.app > header .brand p { font-size: 10px !important; }
+.header-login-button { min-height: 38px; padding-inline: 12px; font-size: 12px; }
+.header-right { display: flex; align-items: center; gap: 8px; }
+
+.temporary-chat-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0 10px;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ui-primary);
+    font-size: 11px;
+    font-weight: 600;
+}
+.temporary-chat-toggle[hidden] { display: none !important; }
+.temporary-chat-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.temporary-chat-toggle.is-selected { background: var(--ui-hover); border-color: var(--ui-secondary); }
+body.dark .temporary-chat-toggle { color: #fff !important; }
+body:not(.dark) .temporary-chat-toggle { color: #111 !important; }
+
+.empty-chat-state strong { font-size: clamp(22px, 6vw, 27px) !important; }
+.empty-chat-state p { max-width: 390px; font-size: 13px !important; line-height: 1.55; }
+#chat .message,
+#chat .message-content,
+#chat .message-content p { font-size: 13px !important; line-height: 1.58 !important; }
+.sidebar .chat-list-row,
+.sidebar .chat-list-item,
+.sidebar .sidebar-section-heading,
+.sidebar .sidebar-profile-toggle .sidebar-account-copy span { font-size: 11px !important; }
+.sidebar .sidebar-profile-toggle .sidebar-account-copy strong { font-size: 12px !important; }
+.sidebar .profile-menu-action,
+.sidebar .sidebar-new-chat,
+.sidebar button { font-size: 12px; }
+.sidebar .sidebar-usage-note { font-size: 10px !important; line-height: 1.45; }
+
+.app > footer .login-notice { font-size: 11px !important; }
+.app > footer .login-notice button { font-size: 11px !important; }
+.app > footer .input-container {
+    min-height: 52px !important;
+    align-items: flex-end !important;
+    padding: 6px 8px !important;
+    gap: 6px !important;
+}
+.app > footer #prompt,
+.app > footer #prompt:focus,
+.app > footer #prompt:focus-visible {
+    box-sizing: border-box;
+    min-height: 38px !important;
+    max-height: min(40dvh, 300px) !important;
+    padding: 8px 5px !important;
+    overflow-x: hidden !important;
+    overflow-y: hidden;
+    resize: none;
+    outline: none !important;
+    box-shadow: none !important;
+    font-size: 13px !important;
+    line-height: 1.45 !important;
+}
+.app > footer .input-container:focus-within {
+    border-color: var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+}
+body.dark .app > footer #prompt::placeholder,
+body.dark .app > footer #prompt::-webkit-input-placeholder {
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    opacity: 1;
+}
+body:not(.dark) .app > footer #prompt::placeholder,
+body:not(.dark) .app > footer #prompt::-webkit-input-placeholder {
+    color: #171717 !important;
+    -webkit-text-fill-color: #171717 !important;
+    opacity: 1;
+}
+.app > footer #attach,
+.app > footer #send,
+.app > footer #stopResponse { align-self: flex-end !important; flex: 0 0 auto; }
+.app > footer #send { width: 40px !important; height: 40px !important; flex-basis: 40px !important; }
+.app > footer .footer-note { font-size: 9px !important; }
+
+/* The legacy theme rule made this menu action a clipped 34px icon. */
+.profile-menu #themeToggle {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 40px !important;
+    height: auto !important;
+    justify-content: flex-start !important;
+    gap: 9px;
+    padding: 8px 12px !important;
+    white-space: normal !important;
+    text-align: left;
+    font-size: 12px !important;
+}
+.profile-menu #themeToggle span { flex: 0 0 18px; text-align: center; }
+
+/* Keep assistant answers visually centered and the report form centered in the viewport. */
+#chat .message.ai { align-self: center; margin-inline: auto; }
+dialog#reportDialog[open] {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: auto !important;
+    max-height: min(86dvh, 760px) !important;
+    transform: none !important;
+}
+
+/* Tapping navigation and menu controls gives a small, consistent response. */
+button,
+.profile-menu-action,
+.sidebar .chat-row-menu-trigger {
+    transition: transform .16s cubic-bezier(.2, .8, .2, 1), color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease !important;
+    -webkit-tap-highlight-color: transparent;
+}
+button:active { transform: scale(.97); }
+.profile-menu:not([hidden]),
+.sidebar-settings-panel:not([hidden]),
+.task-suggestion-banner:not([hidden]) { animation: popup-appear .18s ease-out both; }
+button:focus-visible:not(#prompt) { outline-offset: 2px; }
+
+@media (max-width: 390px) {
+    .temporary-chat-toggle { width: 38px; padding: 0; }
+    .temporary-chat-toggle span { display: none; }
+    .header-right { gap: 5px; }
+}
+
+@media (max-width: 760px) {
+    .app > header .brand h1 { font-size: 16px !important; }
+    .app > header { border-bottom: 0 !important; }
+    body.mobile-sidebar-open .app::before {
+        background: rgba(18, 22, 28, .22) !important;
+        backdrop-filter: blur(4px) saturate(115%);
+        -webkit-backdrop-filter: blur(4px) saturate(115%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    button,
+    .profile-menu:not([hidden]),
+    .sidebar-settings-panel:not([hidden]),
+    .task-suggestion-banner:not([hidden]) { transition: none !important; animation: none !important; }
+    button:active { transform: none; }
+}
+
+/* Final high-specificity polish for compact sizing and theme-safe controls. */
+#chat .empty-chat-state strong { font-size: clamp(22px, 4.5vw, 26px) !important; }
+#chat .empty-chat-state p { font-size: 12px !important; }
+
+html body.dark .app > header .header-right button#temporaryChatToggle,
+html body.dark .app > header .header-right button#temporaryChatToggle:hover,
+html body:not(.dark) .app > header .header-right button#temporaryChatToggle,
+html body:not(.dark) .app > header .header-right button#temporaryChatToggle:hover {
+    min-height: 38px !important;
+    padding-inline: 10px !important;
+    border: 1px solid var(--ui-border) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 11px !important;
+}
+html body.dark .app > header .header-right button#temporaryChatToggle { color: #fff !important; }
+html body:not(.dark) .app > header .header-right button#temporaryChatToggle { color: #111 !important; }
+
+html body .profile-menu button#themeToggle {
+    border: 1px solid var(--ui-border) !important;
+    background: var(--ui-surface) !important;
+    box-shadow: none !important;
+    color: var(--ui-primary) !important;
+    font-size: 12px !important;
+}
+
+html body.dark .app > footer .input-container:focus-within,
+html body:not(.dark) .app > footer .input-container:focus-within {
+    border-color: var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+}

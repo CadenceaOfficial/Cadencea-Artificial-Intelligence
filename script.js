@@ -56,7 +56,7 @@ const dismissTaskSuggestion = document.getElementById("dismissTaskSuggestion");
 const stopResponseButton = document.getElementById("stopResponse");
 const sidebar = document.getElementById("sidebar");
 const sidebarToggle = document.getElementById("sidebarToggle");
-const sidebarDrawerClose = document.getElementById("sidebarDrawerClose");
+const temporaryChatToggle = document.getElementById("temporaryChatToggle");
 const sidebarProfileToggle = document.getElementById("sidebarProfileToggle");
 const profileMenu = document.getElementById("profileMenu");
 const activeChatHeading = document.getElementById("activeChatHeading");
@@ -151,6 +151,7 @@ let chatHistoryLoadPromise = null;
 let chatHistoryLoadUserId = null;
 let sendWaveTimer = null;
 const messagesByChatId = new Map();
+const temporaryChatIds = new Set();
 const DEVICE_IMAGE_DB_NAME = "cadei-device-images";
 const DEVICE_IMAGE_DB_VERSION = 1;
 const DEVICE_IMAGE_STORE_NAME = "images";
@@ -190,6 +191,36 @@ function applyColorTheme(theme, savePreference = false) {
             console.warn("Theme preference could not be saved on this device.");
         }
     }
+}
+
+function isTemporaryChat(chatId = activeChatId) {
+    return Boolean(chatId && temporaryChatIds.has(chatId));
+}
+
+function updateTemporaryChatToggle() {
+    if (!temporaryChatToggle) return;
+    const emptyChat = Boolean(activeChatId)
+        && (messagesByChatId.get(activeChatId) || []).length === 0;
+    const selected = isTemporaryChat();
+    const hasTypedText = Boolean(input?.value.trim());
+    temporaryChatToggle.hidden = !emptyChat || (hasTypedText && !selected);
+    temporaryChatToggle.classList.toggle("is-selected", selected);
+    temporaryChatToggle.setAttribute("aria-pressed", String(selected));
+    temporaryChatToggle.setAttribute("aria-label", selected ? "Temporary chat is on" : "Start a temporary chat");
+    temporaryChatToggle.title = selected ? "Temporary chat is on" : "Temporary chat";
+}
+
+function resizePrompt() {
+    if (!input) return;
+    input.style.height = "auto";
+    const styles = getComputedStyle(input);
+    const minimumHeight = Number.parseFloat(styles.minHeight) || 38;
+    const maximumHeight = Math.min(Number.parseFloat(styles.maxHeight) || 300, window.innerHeight * 0.4);
+    const contentHeight = input.value ? input.scrollHeight : minimumHeight;
+    const nextHeight = Math.max(minimumHeight, Math.min(contentHeight, maximumHeight));
+    input.style.height = `${nextHeight}px`;
+    input.style.overflowY = input.scrollHeight > maximumHeight ? "auto" : "hidden";
+    updateTemporaryChatToggle();
 }
 
 let savedTheme = null;
@@ -607,7 +638,7 @@ function restoreChatIdForTab(userId) {
 }
 
 function rememberClosedChatTab() {
-    if (!currentUserId || !activeChatId) return;
+    if (!currentUserId || !activeChatId || isTemporaryChat()) return;
 
     const tabState = readStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY);
     if (tabState?.userId !== currentUserId || tabState?.chatId !== activeChatId) return;
@@ -626,7 +657,7 @@ function rememberClosedChatTab() {
 window.addEventListener("pagehide", rememberClosedChatTab);
 
 function saveActiveChatTabState() {
-    if (!currentUserId || !activeChatId) return;
+    if (!currentUserId || !activeChatId || isTemporaryChat()) return;
 
     const previousState = readStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY);
     const sessionId = previousState?.userId === currentUserId
@@ -696,7 +727,8 @@ function updateSidebarAccount(user) {
     const displayName = user
         ? (userPreferences.name || user.displayName || user.email?.split("@")[0] || "Your account")
         : "Guest session";
-    const photoUrl = user?.photoURL || "";
+    const providerPhoto = user?.providerData?.find(provider => provider.providerId === "google.com")?.photoURL;
+    const photoUrl = user?.photoURL || providerPhoto || "";
     const accountLabel = userPreferences.name?.trim() || user?.displayName?.trim() || user?.email?.split("@")[0] || "You";
     currentUserName = accountLabel.split(/\s+/)[0] || "You";
 
@@ -704,13 +736,28 @@ function updateSidebarAccount(user) {
     if (sidebarUserEmail) sidebarUserEmail.textContent = user?.email || "Chats are temporary";
 
     if (sidebarAvatar) {
-        sidebarAvatar.src = photoUrl;
-        sidebarAvatar.hidden = !photoUrl;
+        sidebarAvatar.onload = () => {
+            sidebarAvatar.hidden = false;
+            if (sidebarAvatarFallback) sidebarAvatarFallback.hidden = true;
+        };
+        sidebarAvatar.onerror = () => {
+            sidebarAvatar.hidden = true;
+            if (sidebarAvatarFallback) sidebarAvatarFallback.hidden = false;
+        };
+        sidebarAvatar.hidden = true;
+        if (photoUrl) {
+            sidebarAvatar.src = photoUrl;
+            if (sidebarAvatar.complete && sidebarAvatar.naturalWidth) {
+                sidebarAvatar.hidden = false;
+                if (sidebarAvatarFallback) sidebarAvatarFallback.hidden = true;
+            }
+        }
+        else sidebarAvatar.removeAttribute("src");
     }
 
     if (sidebarAvatarFallback) {
         sidebarAvatarFallback.textContent = displayName.trim().charAt(0).toUpperCase() || "U";
-        sidebarAvatarFallback.hidden = Boolean(photoUrl);
+        sidebarAvatarFallback.hidden = Boolean(photoUrl && sidebarAvatar?.complete && sidebarAvatar.naturalWidth);
     }
 
     if (googleLogin) googleLogin.hidden = Boolean(user);
@@ -1208,6 +1255,7 @@ function updateActiveChatHeading() {
     if (activeChatHeading) activeChatHeading.textContent = heading;
     if (brandByline) brandByline.hidden = hasTopic;
     document.title = hasTopic ? `${heading} · Cadei` : "Cadei";
+    updateTemporaryChatToggle();
 }
 
 function titleForChat(chatId, messages) {
@@ -1278,6 +1326,7 @@ async function persistGeneratedChatTitle(chatId, messageId, title, userId) {
     titleMessage.chatTitle = normalizedTitle;
     refreshChatSessions();
     renderChatList();
+    if (isTemporaryChat(chatId)) return;
 
     try {
         await updateDoc(
@@ -1448,7 +1497,7 @@ async function setChatPinned(session, pinned) {
     refreshChatSessions();
     renderChatList();
 
-    if (!currentUserId) return;
+    if (!currentUserId || isTemporaryChat(session.id)) return;
     try {
         await updateDoc(doc(db, "Users", currentUserId, "Chats", pinRecord.id), {
             pinned: Boolean(pinned)
@@ -1626,7 +1675,7 @@ async function renameChatSession(session) {
     refreshChatSessions();
     renderChatList();
 
-    if (currentUserId && titleMessage.id) {
+    if (currentUserId && !isTemporaryChat(session.id) && titleMessage.id) {
         try {
             await updateDoc(doc(db, "Users", currentUserId, "Chats", titleMessage.id), { chatTitle: newTitle });
         } catch (error) {
@@ -1657,9 +1706,14 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     if (!skipConfirmation && !window.confirm(`Delete ${chatCountLabel}? Their messages can't be recovered.`)) return;
 
     const userId = currentUserId;
-    if (!userId) {
-        const activeChatWasDeleted = chatIds.includes(activeChatId);
-        chatIds.forEach(chatId => messagesByChatId.delete(chatId));
+    const temporaryIds = chatIds.filter(chatId => isTemporaryChat(chatId));
+    const persistentIds = chatIds.filter(chatId => !isTemporaryChat(chatId));
+    const activeChatWasDeleted = chatIds.includes(activeChatId);
+    (userId ? temporaryIds : chatIds).forEach(chatId => {
+        messagesByChatId.delete(chatId);
+        temporaryChatIds.delete(chatId);
+    });
+    if (!userId || !persistentIds.length) {
         selectedChatIds.clear();
         chatSelectionMode = false;
         refreshChatSessions();
@@ -1674,7 +1728,7 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
 
     isDeletingChats = true;
     renderChatList();
-    const messageReferences = chatIds.flatMap(chatId =>
+    const messageReferences = persistentIds.flatMap(chatId =>
         (messagesByChatId.get(chatId) || [])
             .filter(message => typeof message.id === "string" && message.id)
             .map(message => ({
@@ -1695,7 +1749,7 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     } catch (error) {
         if (currentUserId !== userId) return;
         isDeletingChats = false;
-        chatIds.forEach(chatId => {
+        persistentIds.forEach(chatId => {
             const messages = messagesByChatId.get(chatId) || [];
             const remaining = messages.filter(message => !deletedMessageIds.has(message.id));
             if (remaining.length === messages.length) return;
@@ -1703,15 +1757,13 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
             else messagesByChatId.delete(chatId);
         });
 
-        const activeChatWasDeleted = chatIds.includes(activeChatId)
-            && !messagesByChatId.has(activeChatId);
         selectedChatIds.clear();
         chatSelectionMode = false;
         refreshChatSessions();
-        if (activeChatWasDeleted) {
+        if (activeChatWasDeleted && !messagesByChatId.has(activeChatId)) {
             activeChatId = null;
             startNewChat();
-        } else if (chatIds.includes(activeChatId)) {
+        } else if (persistentIds.includes(activeChatId)) {
             openChat(activeChatId);
         } else {
             renderChatList();
@@ -1722,12 +1774,11 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     }
 
     if (currentUserId !== userId) return;
-    deleteDeviceImagesForChats(chatIds).catch(error => {
+    deleteDeviceImagesForChats(persistentIds).catch(error => {
         console.warn("Images for deleted chats could not be removed from this device.", error);
     });
     isDeletingChats = false;
-    const activeChatWasDeleted = chatIds.includes(activeChatId);
-    chatIds.forEach(chatId => messagesByChatId.delete(chatId));
+    persistentIds.forEach(chatId => messagesByChatId.delete(chatId));
     selectedChatIds.clear();
     chatSelectionMode = false;
     refreshChatSessions();
@@ -1784,6 +1835,7 @@ function openChat(chatId) {
     if (!chatId || isSending) return;
 
     activeChatId = chatId;
+    updateTemporaryChatToggle();
     updateActiveChatHeading();
     saveActiveChatTabState();
     if (!messagesByChatId.has(chatId)) messagesByChatId.set(chatId, []);
@@ -1801,7 +1853,7 @@ function openChat(chatId) {
         emptyState.appendChild(heading);
 
         const prompt = document.createElement("p");
-        prompt.textContent = "What can I help with?";
+        prompt.textContent = "A good day to explore an idea, get an answer, or make something useful. I’m here to help you think, write, learn, or get things done.";
         emptyState.appendChild(prompt);
 
         chat.appendChild(emptyState);
@@ -1823,8 +1875,8 @@ function startNewChat() {
 }
 
 function chatMemoryFor(chatId, currentPrompt = "") {
-    const previousSessions = chatSessions
-        .filter(session => session.id !== chatId && session.messages.length)
+    const previousSessions = (isTemporaryChat(chatId) ? [] : chatSessions)
+        .filter(session => session.id !== chatId && !isTemporaryChat(session.id) && session.messages.length)
         .sort((left, right) => right.updatedAt - left.updatedAt);
     const activeSession = chatSessions.find(session => session.id === chatId);
     const activeArchive = activeSession?.messages.slice(0, -12) || [];
@@ -1952,7 +2004,7 @@ function chatMemoryFor(chatId, currentPrompt = "") {
 async function saveMessage(text, sender, chatId = activeChatId) {
     if (!text || !chatId) return null;
 
-    if (!currentUserId) {
+    if (!currentUserId || isTemporaryChat(chatId)) {
         const messages = messagesByChatId.get(chatId) || [];
         const messageId = `${chatId}${CHAT_MESSAGE_MARKER}guest-${crypto.randomUUID()}`;
         messages.push({ id: messageId, text, sender, time: Date.now() });
@@ -2006,6 +2058,10 @@ async function loadOldChats(userId = currentUserId) {
         const snapshot = await getDocs(chatsRef);
         if (currentUserId !== userId) return;
 
+        const activeTemporaryChatId = isTemporaryChat() ? activeChatId : null;
+        const temporaryMessages = [...temporaryChatIds]
+            .map(chatId => [chatId, messagesByChatId.get(chatId)])
+            .filter(([, messages]) => messages);
         messagesByChatId.clear();
 
         snapshot.docs.forEach(docSnap => {
@@ -2022,6 +2078,8 @@ async function loadOldChats(userId = currentUserId) {
             messagesByChatId.set(chatId, messages);
         });
 
+        temporaryMessages.forEach(([chatId, messages]) => messagesByChatId.set(chatId, messages));
+
         messagesByChatId.forEach(messages => {
             messages.sort((left, right) => timestampMillis(left.time) - timestampMillis(right.time));
         });
@@ -2033,7 +2091,9 @@ async function loadOldChats(userId = currentUserId) {
             CHAT_TAB_FEATURE_KEY
         )?.initialized === true;
         const chatIdToRestore = restoreChatIdForTab(userId);
-        if (chatIdToRestore) {
+        if (activeTemporaryChatId) {
+            openChat(activeTemporaryChatId);
+        } else if (chatIdToRestore) {
             openChat(chatIdToRestore);
         } else if (!tabFeatureWasInitialized && pageNavigationType === "reload" && chatSessions.length) {
             openChat(chatSessions[0].id);
@@ -2047,13 +2107,16 @@ async function loadOldChats(userId = currentUserId) {
         if (currentUserId !== userId) return;
 
         console.error("Firebase Load Error:", error);
+        refreshChatSessions();
+        const activeTemporaryChatId = isTemporaryChat() ? activeChatId : null;
+        const temporaryMessages = [...temporaryChatIds]
+            .map(chatId => [chatId, messagesByChatId.get(chatId)])
+            .filter(([, messages]) => messages);
         messagesByChatId.clear();
-        chatSessions = [];
-        startNewChat();
-        addMessage(
-            "I couldn't load your previous chats, but you can still start a new conversation.",
-            "ai"
-        );
+        temporaryMessages.forEach(([chatId, messages]) => messagesByChatId.set(chatId, messages));
+        refreshChatSessions();
+        if (activeTemporaryChatId) openChat(activeTemporaryChatId);
+        else startNewChat();
     }
 }
 
@@ -2217,6 +2280,14 @@ googleLogin?.addEventListener("click", handleGoogleLogin);
 loginPromptButton?.addEventListener("click", handleGoogleLogin);
 switchAccountButton?.addEventListener("click", handleGoogleLogin);
 saveUserSettingsButton?.addEventListener("click", saveUserPreferences);
+input?.addEventListener("input", resizePrompt);
+window.addEventListener("resize", resizePrompt);
+temporaryChatToggle?.addEventListener("click", () => {
+    if (!activeChatId || (messagesByChatId.get(activeChatId) || []).length) return;
+    if (isTemporaryChat()) temporaryChatIds.delete(activeChatId);
+    else temporaryChatIds.add(activeChatId);
+    updateTemporaryChatToggle();
+});
 sidebarProfileToggle?.addEventListener("click", toggleProfileMenu);
 chatSearchInput?.addEventListener("input", renderChatList);
 themeToggle?.addEventListener("click", () => {
@@ -2251,6 +2322,7 @@ onAuthStateChanged(auth, async (user) => {
         chatHistoryLoadPromise = null;
         chatHistoryLoadUserId = null;
         activeChatId = null;
+        temporaryChatIds.clear();
         chatSelectionMode = false;
         isDeletingChats = false;
         selectedChatIds.clear();
@@ -2301,8 +2373,6 @@ if (sidebarToggle) {
     sidebarToggle.addEventListener("click", toggleSidebar);
     syncSidebarToggleState();
 }
-
-sidebarDrawerClose?.addEventListener("click", closeSidebar);
 
 window.addEventListener("resize", syncSidebarToggleState);
 
@@ -2751,7 +2821,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
             : reply;
         const assistantMessageId = await saveMessage(storedReply, "ai", chatId);
 
-        if (shouldGenerateChatTitle && assistantMessageId) {
+        if (shouldGenerateChatTitle && assistantMessageId && !isTemporaryChat(chatId)) {
             const titleUserId = currentUserId;
             requestChatTitle(text, reply, chatId)
                 .then(title => {
@@ -2818,7 +2888,7 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
 function animatePromptToMessage(sourceRect, message, text) {
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (!sourceRect || !message || !text || reduceMotion || !Element.prototype.animate) return;
+    if (!sourceRect || !message || !text || text.length > 180 || reduceMotion || !Element.prototype.animate) return;
 
     const targetRect = message.getBoundingClientRect();
     if (!targetRect.width || !targetRect.height) return;
@@ -2936,7 +3006,7 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
 
     if (isSending || isVoiceTranscribing) return;
 
-    if (currentUserId && !chatHistoryReady) {
+    if (currentUserId && !isTemporaryChat() && !chatHistoryReady) {
         await ensureChatHistoryLoaded(currentUserId);
     }
 
@@ -3002,12 +3072,12 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
     }
 
     let allowDeviceImageStorage = false;
-    if ((imageToSend || task === "image") && currentUserId) {
+    if ((imageToSend || task === "image") && currentUserId && !isTemporaryChat()) {
         allowDeviceImageStorage = await requestDeviceImageStorageConsent();
         if (auth.currentUser?.uid !== currentUserId) return;
     }
 
-    triggerSendWaveEffect();
+    if (text.length <= 180) triggerSendWaveEffect();
 
     cancelChatAutoScroll();
     pauseChatAutoScroll = false;
@@ -3113,6 +3183,7 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         // -----------------------------
 
         input.value = "";
+        resizePrompt();
 
         // -----------------------------
         // SAVE USER MESSAGE
