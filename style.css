@@ -7297,3 +7297,113 @@ body:not(.dark) .app > footer #send {
     color: #fff !important;
 }
 body:not(.dark) .app > footer #send img { filter: brightness(0) invert(1) !important; }
+
+
+/* Rowdies is bundled in the Android app so every screen uses the uploaded font. */
+@font-face {
+    font-family: "Rowdies";
+    src: url("./fonts/Rowdies-Light.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 300;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Rowdies";
+    src: url("./fonts/Rowdies-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Rowdies";
+    src: url("./fonts/Rowdies-Bold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+
+html body,
+html body .app,
+html body .app *,
+html body #googleLoginStatus,
+html body #sidebar,
+html body #sidebar *,
+html body #reportDialog,
+html body #reportDialog *,
+html body #androidUpdateBanner,
+html body #androidUpdateBanner *,
+html body #taskSuggestionBanner,
+html body #taskSuggestionBanner *,
+html body .toast,
+html body .toast * {
+    font-family: "Rowdies", sans-serif !important;
+}
+html body #prompt,
+html body #prompt:focus,
+html body #prompt:focus-visible,
+html body #prompt::placeholder,
+html body #prompt::-webkit-input-placeholder,
+html body #activeChatHeading,
+html body #chat,
+html body #chat *,
+html body #sidebar *,
+html body #reportDialog *,
+html body #androidUpdateBanner *,
+html body #taskSuggestionBanner *,
+html body .toast,
+html body .toast * {
+    font-family: "Rowdies", sans-serif !important;
+}
+/* Keep code and formula glyphs in fonts designed for them. */
+html body .app pre,
+html body .app pre *,
+html body .app code,
+html body .app code *,
+html body .app .katex,
+html body .app .katex *,
+html body .app .hljs,
+html body .app .hljs * {
+    font-family: ui-monospace, "JetBrains Mono", monospace !important;
+}
+
+/* Put the smaller greeting in the middle of the empty chat screen. */
+html.capacitor-android #chat .empty-chat-state {
+    margin: auto !important;
+    padding: 0 8px 2vh !important;
+    align-self: center !important;
+}
+html.capacitor-android #chat .empty-chat-state strong {
+    font-size: clamp(20px, 4.5vw, 28px) !important;
+    line-height: 1.2 !important;
+}
+
+/* Dark outlines keep controls and small graphics visible in light theme. */
+body:not(.dark) .app input,
+body:not(.dark) .app textarea,
+body:not(.dark) .app select,
+body:not(.dark) .app button,
+body:not(.dark) .app .input-container,
+body:not(.dark) .app .sidebar,
+body:not(.dark) .app .profile-menu,
+body:not(.dark) .app .attach-menu,
+body:not(.dark) .app .chat-list-item,
+body:not(.dark) .app .chat-row-menu,
+body:not(.dark) .app .document-preview-card,
+body:not(.dark) .app .image-preview-remove,
+body:not(.dark) .app .message.ai,
+body:not(.dark) #reportDialog {
+    border-color: #111 !important;
+}
+body:not(.dark) .app input,
+body:not(.dark) .app textarea,
+body:not(.dark) .app select,
+body:not(.dark) .app .input-container,
+body:not(.dark) #reportDialog input,
+body:not(.dark) #reportDialog textarea,
+body:not(.dark) #reportDialog select {
+    border: 1px solid #111 !important;
+}
+body:not(.dark) .app svg [stroke]:not([stroke="none"]),
+body:not(.dark) #reportDialog svg [stroke]:not([stroke="none"]) {
+    stroke: #111 !important;
+}

@@ -1,5 +1,5 @@
-const CACHE_NAME = "cadencea-ai-shell-v40";
-const ASSET_VERSION = "40";
+const CACHE_NAME = "cadencea-ai-shell-v41";
+const ASSET_VERSION = "41";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
@@ -13,6 +13,10 @@ const APP_SHELL = [
   "./firebase.js",
   "./manifest.webmanifest",
   "./cadencea-mark.png",
+  "./fonts/Rowdies-Light.ttf",
+  "./fonts/Rowdies-Regular.ttf",
+  "./fonts/Rowdies-Bold.ttf",
+  "./fonts/OFL.txt",
   "./pwa-icons/cadei-apple-touch-180.png",
   "./pwa-icons/cadei-icon-192.png",
   "./pwa-icons/cadei-icon-512.png",

@@ -16,6 +16,7 @@ const files = [
   "manifest.webmanifest",
   "cadencea-mark.png",
   "icons",
+  "fonts",
   "pwa-icons",
   "image.png",
   "icons8-copy-96.png",
