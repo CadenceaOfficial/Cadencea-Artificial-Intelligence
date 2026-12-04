@@ -24,17 +24,19 @@ const FALLBACK_IMAGE_PROVIDER_TIMEOUT_MS = 90_000;
 const MAX_SIGNING_KEYS_RESPONSE_BYTES = 128 * 1024;
 const MAX_PROVIDER_RESPONSE_BYTES = 6 * 1024 * 1024;
 const QUOTA_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+// Groq retired llama-3.1-8b-instant and llama-3.3-70b-versatile in August 2026.
+// Prefer their supported GPT-OSS replacements, keeping Gemini as a fallback.
 const CHAT_TASK_ROUTES = Object.freeze({
   quick: [
-    ["Groq", "llama-3.1-8b-instant"],
+    ["Groq", "openai/gpt-oss-20b"],
     ["Gemini", "gemini-3.5-flash-lite"],
   ],
   coding: [
-    ["Gemini", "gemma-4-31b-it"],
     ["Groq", "openai/gpt-oss-20b"],
+    ["Gemini", "gemma-4-31b-it"],
   ],
   writing: [
-    ["Groq", "llama-3.3-70b-versatile"],
+    ["Groq", "openai/gpt-oss-120b"],
     ["Gemini", "gemini-3.8-flash"],
   ],
   reasoning: [
@@ -42,20 +44,20 @@ const CHAT_TASK_ROUTES = Object.freeze({
     ["Gemini", "gemini-3.1-pro-preview"],
   ],
   general: [
+    ["Groq", "openai/gpt-oss-120b"],
     ["Gemini", "gemini-3.8-flash"],
-    ["Groq", "llama-3.3-70b-versatile"],
   ],
   agent: [
-    ["Gemini", "gemini-3.6-flash"],
     ["Groq", "openai/gpt-oss-20b"],
+    ["Gemini", "gemini-3.6-flash"],
   ],
   bulk: [
+    ["Groq", "openai/gpt-oss-20b"],
     ["Gemini", "gemini-3.1-flash-lite"],
-    ["Groq", "llama-3.1-8b-instant"],
   ],
   efficient: [
-    ["Gemini", "gemma-4-26b-a4b-it"],
-    ["Groq", "llama-3.1-8b-instant"],
+    ["Groq", "openai/gpt-oss-20b"],
+    ["Gemini", "gemini-3.5-flash-lite"],
   ],
 });
 const NVIDIA_FLUX_IMAGE_ENDPOINT = "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell";
