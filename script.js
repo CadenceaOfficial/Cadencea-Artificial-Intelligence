@@ -143,6 +143,12 @@ let loadedChatHistoryFor = null;
 let chatHistoryLoadPromise = null;
 let chatHistoryLoadUserId = null;
 const messagesByChatId = new Map();
+const DEVICE_IMAGE_DB_NAME = "cadei-device-images";
+const DEVICE_IMAGE_DB_VERSION = 1;
+const DEVICE_IMAGE_STORE_NAME = "images";
+const DEVICE_IMAGE_CONSENT_KEY = "cadei-device-image-storage-consent-v1";
+let deviceImageDbPromise = null;
+const deviceImageObjectUrls = new Set();
 let chatSelectionMode = false;
 let isDeletingChats = false;
 const selectedChatIds = new Set();
@@ -191,6 +197,211 @@ function formatBytes(value) {
     if (value < 1024) return value + " B";
     if (value < 1024 * 1024) return (value / 1024).toFixed(1) + " KB";
     return (value / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function stripDeviceImageMarkers(text) {
+    return String(text || "").replace(/\[\[CADEI_IMAGE:([a-f0-9-]+)\]\]/gi, "").trim();
+}
+
+function deviceImageIdsInText(text) {
+    const ids = [];
+    for (const match of String(text || "").matchAll(/\[\[CADEI_IMAGE:([a-f0-9-]+)\]\]/gi)) {
+        ids.push(match[1]);
+    }
+    return ids;
+}
+
+function requestDeviceImageStorageConsent() {
+    if (!currentUserId) return Promise.resolve(false);
+    try {
+        if (localStorage.getItem(DEVICE_IMAGE_CONSENT_KEY) === "granted") {
+            return Promise.resolve(true);
+        }
+    } catch {
+        // Continue with an in-session attachment if local storage is unavailable.
+    }
+
+    let accepted = false;
+    try {
+        accepted = window.confirm(
+            "Save images on this device? Cadei will keep a copy in this browser’s private site storage so it can reappear when you reopen a signed-in chat. Images do not sync to other devices. Clearing browser or site data may delete them."
+        );
+    } catch {
+        return Promise.resolve(false);
+    }
+    if (!accepted) return Promise.resolve(false);
+
+    try {
+        localStorage.setItem(DEVICE_IMAGE_CONSENT_KEY, "granted");
+    } catch {
+        // IndexedDB can still work even when localStorage is disabled.
+    }
+
+    let persistenceRequest;
+    try {
+        persistenceRequest = navigator.storage?.persist?.();
+    } catch {
+        return Promise.resolve(true);
+    }
+    return Promise.resolve(persistenceRequest)
+        .then(() => true)
+        .catch(() => true);
+}
+
+function openDeviceImageDatabase() {
+    if (!window.indexedDB) return Promise.reject(new Error("Device storage is unavailable."));
+    if (deviceImageDbPromise) return deviceImageDbPromise;
+
+    deviceImageDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(DEVICE_IMAGE_DB_NAME, DEVICE_IMAGE_DB_VERSION);
+        request.onupgradeneeded = () => {
+            const database = request.result;
+            if (!database.objectStoreNames.contains(DEVICE_IMAGE_STORE_NAME)) {
+                database.createObjectStore(DEVICE_IMAGE_STORE_NAME, { keyPath: "id" });
+            }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open device image storage."));
+        request.onblocked = () => reject(new Error("Device image storage is busy in another tab."));
+    }).catch(error => {
+        deviceImageDbPromise = null;
+        throw error;
+    });
+
+    return deviceImageDbPromise;
+}
+
+async function imageSourceToBlob(source) {
+    if (source instanceof Blob) return source;
+    if (typeof source !== "string" || !source) throw new Error("The image data is unavailable.");
+    if (/^data:/i.test(source)) {
+        const response = await fetch(source);
+        if (!response.ok) throw new Error("The image data could not be read.");
+        return response.blob();
+    }
+    const response = await fetch(source, { credentials: "omit" });
+    if (!response.ok) throw new Error("The image could not be downloaded for local storage.");
+    return response.blob();
+}
+
+function saveDeviceImageRecord(record) {
+    return openDeviceImageDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(DEVICE_IMAGE_STORE_NAME, "readwrite");
+        transaction.objectStore(DEVICE_IMAGE_STORE_NAME).put(record);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("The image could not be saved."));
+        transaction.onabort = () => reject(transaction.error || new Error("The image save was interrupted."));
+    }));
+}
+
+function readDeviceImageRecord(id) {
+    return openDeviceImageDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(DEVICE_IMAGE_STORE_NAME, "readonly");
+        const request = transaction.objectStore(DEVICE_IMAGE_STORE_NAME).get(id);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error || new Error("The saved image could not be read."));
+    }));
+}
+
+function deleteDeviceImagesForChats(chatIds) {
+    const ids = new Set(chatIds.map(String));
+    return openDeviceImageDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(DEVICE_IMAGE_STORE_NAME, "readwrite");
+        const cursorRequest = transaction.objectStore(DEVICE_IMAGE_STORE_NAME).openCursor();
+        cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            if (ids.has(String(cursor.value?.chatId || ""))) cursor.delete();
+            cursor.continue();
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("Local images could not be removed."));
+        transaction.onabort = () => reject(transaction.error || new Error("Local image cleanup was interrupted."));
+    }));
+}
+
+async function persistChatImage(source, { chatId, kind, fileName = "image" } = {}) {
+    if (!currentUserId || !source) return null;
+    try {
+        const blob = await imageSourceToBlob(source);
+        const id = crypto.randomUUID();
+        await saveDeviceImageRecord({
+            id,
+            blob,
+            mimeType: blob.type || "image/jpeg",
+            fileName: String(fileName || "image").slice(0, 160),
+            kind: kind === "generated" ? "generated" : "uploaded",
+            chatId: String(chatId || "").slice(0, 160),
+            createdAt: Date.now()
+        });
+        return id;
+    } catch (error) {
+        console.warn("This image could not be saved on the device.", error);
+        return null;
+    }
+}
+
+function createDeviceImageUrl(blob) {
+    const url = URL.createObjectURL(blob);
+    deviceImageObjectUrls.add(url);
+    return url;
+}
+
+function releaseDeviceImageUrls() {
+    deviceImageObjectUrls.forEach(url => URL.revokeObjectURL(url));
+    deviceImageObjectUrls.clear();
+}
+
+function appendSavedImageToHistory(message, id, generated) {
+    const frame = document.createElement("div");
+    frame.className = generated ? "generated-image-frame" : "saved-chat-image-frame";
+    message.appendChild(frame);
+
+    readDeviceImageRecord(id).then(record => {
+        if (!message.isConnected) return;
+        if (!record?.blob) {
+            const unavailable = document.createElement("small");
+            unavailable.className = "generated-image-note saved-image-unavailable";
+            unavailable.textContent = "This image is saved on the device where it was added and is not available in this browser.";
+            frame.replaceChildren(unavailable);
+            return;
+        }
+
+        const imageUrl = createDeviceImageUrl(record.blob);
+        const image = document.createElement("img");
+        image.src = imageUrl;
+        image.alt = generated ? "Image generated by Cadei AI" : "Image attached to chat";
+        image.className = generated ? "generated-chat-image" : "chat-image";
+        frame.appendChild(image);
+
+        if (generated) {
+            const downloadButton = document.createElement("a");
+            downloadButton.href = imageUrl;
+            downloadButton.download = record.fileName || "cadei-image.jpg";
+            downloadButton.className = "generated-image-download";
+            downloadButton.setAttribute("aria-label", "Download generated image");
+            downloadButton.title = "Download image";
+            downloadButton.innerHTML = `
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                    <path d="M10 2.75v9m0 0 3.5-3.5M10 11.75 6.5 8.25M3.5 13.25v3h13v-3" />
+                </svg>
+                <span>Download</span>
+            `;
+            frame.appendChild(downloadButton);
+            const savedNote = document.createElement("small");
+            savedNote.className = "generated-image-note";
+            savedNote.textContent = "Saved in this browser on this device.";
+            message.appendChild(savedNote);
+        }
+    }).catch(error => {
+        console.warn("A saved chat image could not be restored.", error);
+        if (message.isConnected) {
+            const unavailable = document.createElement("small");
+            unavailable.className = "generated-image-note saved-image-unavailable";
+            unavailable.textContent = "This image could not be loaded from this device’s browser storage.";
+            frame.replaceChildren(unavailable);
+        }
+    });
 }
 
 function calculateStoredChatBytes() {
@@ -973,14 +1184,20 @@ function titleForChat(chatId, messages) {
     if (generatedTitle) return generatedTitle;
 
     const firstUserMessage = messages.find(message =>
-        message.sender === "user" && message.text && message.text !== "[Image]"
+        message.sender === "user"
+        && message.text
+        && stripDeviceImageMarkers(message.text).replace(/\[Image\]/g, "").trim()
     );
 
     if (!firstUserMessage) {
         return chatId === LEGACY_CHAT_ID ? "Previous chat" : "New chat";
     }
 
-    const title = firstUserMessage.text.split("\n\nExtracted text:", 1)[0].replace(/\s+/g, " ").trim();
+    const title = stripDeviceImageMarkers(firstUserMessage.text)
+        .replace(/\[Image\]/g, "")
+        .split("\n\nExtracted text:", 1)[0]
+        .replace(/\s+/g, " ")
+        .trim();
     return title.length > 38 ? `${title.slice(0, 37)}…` : title;
 }
 
@@ -1373,6 +1590,9 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     }
 
     if (currentUserId !== userId) return;
+    deleteDeviceImagesForChats(chatIds).catch(error => {
+        console.warn("Images for deleted chats could not be removed from this device.", error);
+    });
     isDeletingChats = false;
     const activeChatWasDeleted = chatIds.includes(activeChatId);
     chatIds.forEach(chatId => messagesByChatId.delete(chatId));
@@ -1391,8 +1611,14 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
 function appendHistoryMessage(messageData) {
     const message = document.createElement("div");
     message.className = `message ${messageData.sender === "ai" ? "ai" : "user"}`;
+    const imageIds = deviceImageIdsInText(messageData.text);
+    const cleanText = stripDeviceImageMarkers(messageData.text);
+    const hasUnsavedImage = messageData.sender === "user" && /(?:^|\n)\[Image\]\s*$/.test(cleanText);
+    const visibleText = hasUnsavedImage
+        ? cleanText.replace(/(?:^|\n)\[Image\]\s*$/, "").trim()
+        : cleanText;
     const savedDocument = messageData.sender === "user"
-        ? messageData.text.match(/^\[Document: ([^\]]+)\]/)
+        ? visibleText.match(/^\[Document: ([^\]]+)\]/)
         : null;
     if (savedDocument) {
         const documentNote = document.createElement("div");
@@ -1400,15 +1626,24 @@ function appendHistoryMessage(messageData) {
         documentNote.textContent = `Document: ${savedDocument[1]}`;
         message.appendChild(documentNote);
     } else {
-        const historyText = messageData.text.split("\n\nExtracted text:", 1)[0];
-        message.appendChild(renderMarkdown(historyText));
+        if (visibleText) {
+            const historyText = visibleText.split("\n\nExtracted text:", 1)[0];
+            message.appendChild(renderMarkdown(historyText));
+        }
+        if (hasUnsavedImage && !imageIds.length) {
+            const unavailable = document.createElement("small");
+            unavailable.className = "generated-image-note saved-image-unavailable";
+            unavailable.textContent = "This image was not saved on this device.";
+            message.appendChild(unavailable);
+        }
     }
 
     if (messageData.sender === "ai") {
-        message.appendChild(createMessageActions(messageData.text));
+        message.appendChild(createMessageActions(visibleText));
     }
 
     chat.appendChild(message);
+    imageIds.forEach(id => appendSavedImageToHistory(message, id, messageData.sender === "ai"));
 }
 
 function openChat(chatId) {
@@ -1418,6 +1653,7 @@ function openChat(chatId) {
     saveActiveChatTabState();
     if (!messagesByChatId.has(chatId)) messagesByChatId.set(chatId, []);
 
+    releaseDeviceImageUrls();
     chat.replaceChildren();
     const messages = messagesByChatId.get(chatId) || [];
 
@@ -1521,7 +1757,7 @@ function chatMemoryFor(chatId, currentPrompt = "") {
             .filter(Boolean)
             .map(message => {
                 const speaker = message.sender === "ai" ? "Cadencea AI" : "User";
-                const compactText = message.text.replace(/\s+/g, " ").trim();
+                const compactText = stripDeviceImageMarkers(message.text).replace(/\s+/g, " ").trim();
                 const text = compactText.length > maxMessageLength
                     ? `${compactText.slice(0, maxMessageLength - 100)}… ${compactText.slice(-99)}`
                     : compactText;
@@ -1919,7 +2155,7 @@ document.addEventListener("keydown", event => {
 // AI REPLY
 // =======================================
 
-async function aiReply(text, image, savedMessageId, signal, chatId, attachmentType = null, task = "auto", audio = null, documentAttachment = null) {
+async function aiReply(text, image, savedMessageId, signal, chatId, attachmentType = null, task = "auto", audio = null, documentAttachment = null, allowDeviceImageStorage = false) {
     const requestUserId = currentUserId;
 
     if (signal.aborted) {
@@ -2007,11 +2243,12 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         const currentHistory = currentMessages.slice(-12).map(message => {
             const isCurrentPrompt = message.id === savedMessageId;
             const maxLength = isCurrentPrompt ? MAX_PROMPT_LENGTH : 3_000;
+            const messageText = stripDeviceImageMarkers(message.text);
             const content = isCurrentPrompt && text
                 ? text
-                : message.text.length > maxLength
-                ? `${message.text.slice(0, maxLength - 1)}…`
-                : message.text;
+                : messageText.length > maxLength
+                    ? `${messageText.slice(0, maxLength - 1)}…`
+                    : messageText;
 
             return {
                 role: message.sender === "ai" ? "model" : "user",
@@ -2173,6 +2410,24 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
         }
 
+        let generatedImageId = null;
+        let generatedImageUrl = data.generatedImage || null;
+        if (generatedImageUrl && allowDeviceImageStorage) {
+            generatedImageId = await persistChatImage(generatedImageUrl, {
+                chatId,
+                kind: "generated",
+                fileName: `cadei-image-${Date.now()}.jpg`
+            });
+            if (generatedImageId) {
+                try {
+                    const record = await readDeviceImageRecord(generatedImageId);
+                    if (record?.blob) generatedImageUrl = createDeviceImageUrl(record.blob);
+                } catch (error) {
+                    console.warn("The generated image was saved but could not be prepared for display.", error);
+                }
+            }
+        }
+
         if (task === "image") {
             if (imageProgressTimer !== null) {
                 window.clearInterval(imageProgressTimer);
@@ -2215,13 +2470,13 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
             imageFrame.className = "generated-image-frame";
 
             const generatedImage = document.createElement("img");
-            generatedImage.src = data.generatedImage;
+            generatedImage.src = generatedImageUrl;
             generatedImage.className = "generated-chat-image";
             generatedImage.alt = "Image generated by Cadencea AI";
             imageFrame.appendChild(generatedImage);
 
             const downloadButton = document.createElement("a");
-            downloadButton.href = data.generatedImage;
+            downloadButton.href = generatedImageUrl;
             downloadButton.download = `cadei-image-${Date.now()}.jpg`;
             downloadButton.className = "generated-image-download";
             downloadButton.setAttribute("aria-label", "Download generated image");
@@ -2237,7 +2492,9 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
 
             const temporaryNote = document.createElement("small");
             temporaryNote.className = "generated-image-note";
-            temporaryNote.textContent = "Generated images aren’t stored in chat memory and won’t return after a refresh.";
+            temporaryNote.textContent = generatedImageId
+                ? "Saved in this browser on this device. It won’t sync to other devices."
+                : "This image wasn’t saved on this device and won’t return after refresh.";
             content.appendChild(temporaryNote);
         }
 
@@ -2248,7 +2505,9 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         // -----------------------------
 
         const storedReply = data.generatedImage
-            ? `${reply}\n[Generated image is temporary and is not retained after refresh.]`
+            ? generatedImageId
+                ? `${reply}\n[[CADEI_IMAGE:${generatedImageId}]]`
+                : `${reply}\n[Generated image was not saved on this device.]`
             : reply;
         const assistantMessageId = await saveMessage(storedReply, "ai", chatId);
 
@@ -2448,6 +2707,9 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         : null;
 
     const imageToSend = selectedImage;
+    const imageFileName = imageUpload?.files?.[0]?.name
+        || cameraUpload?.files?.[0]?.name
+        || "uploaded-image";
     const documentToSend = selectedDocument;
     const audioToSend = selectedAudio;
     const textForAI = text || (documentToSend
@@ -2495,6 +2757,12 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         return;
     }
 
+    let allowDeviceImageStorage = false;
+    if ((imageToSend || task === "image") && currentUserId) {
+        allowDeviceImageStorage = await requestDeviceImageStorageConsent();
+        if (auth.currentUser?.uid !== currentUserId) return;
+    }
+
     cancelChatAutoScroll();
     pauseChatAutoScroll = false;
     const requestController = new AbortController();
@@ -2516,6 +2784,14 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
     renderChatList();
 
     try {
+
+        const uploadedImageId = imageToSend && allowDeviceImageStorage
+            ? await persistChatImage(imageToSend, {
+                chatId: requestChatId,
+                kind: "uploaded",
+                fileName: imageFileName
+            })
+            : null;
 
         // -----------------------------
         // DISPLAY USER MESSAGE
@@ -2596,12 +2872,16 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         // SAVE USER MESSAGE
         // -----------------------------
 
+        const userMessageText = text || (imageToSend
+            ? "[Image]"
+            : documentToSend
+                ? `[Document: ${documentToSend.name}]${documentToSend.text ? `\n\nExtracted text:\n${documentToSend.text}` : ""}`
+                : audioToSend ? `[Audio: ${audioToSend.name}]` : "[Attachment]");
+        const storedUserMessageText = imageToSend
+            ? `${text ? `${text}\n` : ""}[Image]${uploadedImageId ? `\n[[CADEI_IMAGE:${uploadedImageId}]]` : ""}`
+            : userMessageText;
         const savedMessageId = await saveMessage(
-            text || (imageToSend
-                ? "[Image]"
-                : documentToSend
-                    ? `[Document: ${documentToSend.name}]${documentToSend.text ? `\n\nExtracted text:\n${documentToSend.text}` : ""}`
-                    : audioToSend ? `[Audio: ${audioToSend.name}]` : "[Attachment]"),
+            storedUserMessageText,
             "user",
             requestChatId
         );
@@ -2619,7 +2899,8 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
             attachmentType,
             task,
             audioToSend,
-            documentToSend
+            documentToSend,
+            allowDeviceImageStorage
         );
 
     } catch (error) {
@@ -3262,7 +3543,9 @@ function handleImageSelection(event) {
         imagePreview.appendChild(previewFrame);
         const note = document.createElement("p");
         note.className = "image-memory-note";
-        note.textContent = "Images aren’t saved to chat memory and won’t return after a refresh.";
+        note.textContent = currentUserId
+            ? "When you send it, you can allow a device-only copy for this signed-in chat. It won’t sync to other devices."
+            : "Guest chats are temporary. Sign in to save this image with its chat on this device.";
         imagePreview.appendChild(note);
         imagePreview.style.display = "flex";
     };
