@@ -150,6 +150,7 @@ let loadedChatHistoryFor = null;
 let chatHistoryLoadPromise = null;
 let chatHistoryLoadUserId = null;
 let chatHistoryLoadIssue = false;
+let chatHistoryIssueCode = "";
 let sendWaveTimer = null;
 const messagesByChatId = new Map();
 const temporaryChatIds = new Set();
@@ -171,11 +172,6 @@ const DAILY_USAGE_LIMITS = Object.freeze({ images: 2, documents: 2 });
 const USER_SETTINGS_KEY_PREFIX = "cadeia.user-settings.v1:";
 const LEGACY_CHAT_ID = "legacy";
 const CHAT_MESSAGE_MARKER = "--message--";
-const CHAT_TAB_STATE_KEY = "cadencea.active-chat-tab.v1";
-const CLOSED_CHAT_TAB_KEY = "cadencea.closed-chat-tab.v1";
-const CHAT_TAB_FEATURE_KEY = "cadencea.chat-tab-feature.v1";
-const CHAT_REOPEN_GRACE_MS = 60_000;
-const pageNavigationType = window.performance?.getEntriesByType?.("navigation")?.[0]?.type || "navigate";
 const MOBILE_TABLET_MEDIA_QUERY = "(max-width: 1024px), (hover: none) and (pointer: coarse)";
 const SIDEBAR_MOBILE_QUERY = "(max-width: 760px)";
 const THEME_STORAGE_KEY = "cadei.color-theme.v2";
@@ -649,114 +645,6 @@ async function refreshDailyUsage() {
             renderDailyUsage();
         }
     }
-}
-
-function readStoredChatTabState(storageName, key) {
-    try {
-        const value = JSON.parse(window[storageName].getItem(key) || "null");
-        return value && typeof value === "object" ? value : null;
-    } catch (error) {
-        return null;
-    }
-}
-
-function writeStoredChatTabState(storageName, key, value) {
-    try {
-        window[storageName].setItem(key, JSON.stringify(value));
-    } catch (error) {
-        console.warn("Chat tab state could not be saved.", error);
-    }
-}
-
-function removeStoredChatTabState(storageName, key) {
-    try {
-        window[storageName].removeItem(key);
-    } catch (error) {
-        console.warn("Chat tab state could not be cleared.", error);
-    }
-}
-
-function restoreChatIdForTab(userId) {
-    const now = Date.now();
-    const tabState = readStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY);
-    const closedTab = readStoredChatTabState("localStorage", CLOSED_CHAT_TAB_KEY);
-    const closedAt = Number(closedTab?.closedAt);
-    const closedTabIsRecent = Number.isFinite(closedAt)
-        && now >= closedAt
-        && now - closedAt <= CHAT_REOPEN_GRACE_MS;
-    const matchingClosedTab = closedTab?.userId === userId
-        && closedTab?.chatId === tabState?.chatId
-        && closedTab?.sessionId === tabState?.sessionId;
-
-    if (tabState?.userId === userId && typeof tabState.chatId === "string") {
-        const lastActiveAt = Number(tabState.lastActiveAt);
-        const tabStateIsRecent = Number.isFinite(lastActiveAt)
-            && now >= lastActiveAt
-            && now - lastActiveAt <= CHAT_REOPEN_GRACE_MS;
-        const isReload = pageNavigationType === "reload";
-        const reloadWasActuallyRecent = !matchingClosedTab || closedTabIsRecent;
-
-        if ((isReload && reloadWasActuallyRecent) || (!isReload && tabStateIsRecent)) {
-            writeStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY, {
-                ...tabState,
-                lastActiveAt: now
-            });
-            if (matchingClosedTab) removeStoredChatTabState("localStorage", CLOSED_CHAT_TAB_KEY);
-            return tabState.chatId;
-        }
-    }
-
-    if (closedTab?.userId === userId && closedTabIsRecent && typeof closedTab.chatId === "string") {
-        writeStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY, {
-            userId,
-            chatId: closedTab.chatId,
-            sessionId: crypto.randomUUID(),
-            lastActiveAt: now
-        });
-        removeStoredChatTabState("localStorage", CLOSED_CHAT_TAB_KEY);
-        return closedTab.chatId;
-    }
-
-    if (tabState?.userId === userId) removeStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY);
-    if (closedTab?.userId === userId || !closedTabIsRecent) {
-        removeStoredChatTabState("localStorage", CLOSED_CHAT_TAB_KEY);
-    }
-    return null;
-}
-
-function rememberClosedChatTab() {
-    if (!currentUserId || !activeChatId || isTemporaryChat()) return;
-
-    const tabState = readStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY);
-    if (tabState?.userId !== currentUserId || tabState?.chatId !== activeChatId) return;
-
-    const closedAt = Date.now();
-    writeStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY, {
-        ...tabState,
-        lastActiveAt: closedAt
-    });
-    writeStoredChatTabState("localStorage", CLOSED_CHAT_TAB_KEY, {
-        ...tabState,
-        closedAt
-    });
-}
-
-window.addEventListener("pagehide", rememberClosedChatTab);
-
-function saveActiveChatTabState() {
-    if (!currentUserId || !activeChatId || isTemporaryChat()) return;
-
-    const previousState = readStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY);
-    const sessionId = previousState?.userId === currentUserId
-        ? previousState.sessionId
-        : crypto.randomUUID();
-
-    writeStoredChatTabState("sessionStorage", CHAT_TAB_STATE_KEY, {
-        userId: currentUserId,
-        chatId: activeChatId,
-        sessionId,
-        lastActiveAt: Date.now()
-    });
 }
 
 function userSettingsStorageKey(userId) {
@@ -1944,7 +1832,6 @@ function openChat(chatId) {
     activeChatId = chatId;
     updateTemporaryChatToggle();
     updateActiveChatHeading();
-    saveActiveChatTabState();
     if (!messagesByChatId.has(chatId)) messagesByChatId.set(chatId, []);
 
     releaseDeviceImageUrls();
@@ -2111,14 +1998,32 @@ function updateChatSyncStatus() {
         : [];
     const hasPendingWrites = pendingWrites.length > 0;
     const hasLocalCopies = pendingWrites.every(write => write.deviceCached === true);
+    const failure = pendingWrites.find(write => write.errorCode)?.errorCode || "";
+    const historyFailure = chatHistoryIssueCode;
+    const appCheckFailure = /app.?check|attest|integrity/i.test(failure);
+    const denied = /permission-denied|unauthorized/i.test(failure);
+    const offline = /unavailable|network|deadline-exceeded|cancelled/i.test(failure);
+    const oversized = /invalid-argument|resource-exhausted/i.test(failure);
+    const historyDenied = /permission-denied|unauthorized/i.test(historyFailure);
     chatSyncStatus.textContent = hasPendingWrites
-        ? hasLocalCopies
-            ? "A chat could not sync to your account yet. Its saved copy is still on this device."
-            : "A chat could not sync or save a device copy. Check your connection and available storage."
+        ? !hasLocalCopies
+            ? "A chat could not be saved on this device. Check available storage."
+            : oversized
+                ? "This message is too large to sync. Its saved copy is still on this device."
+                : appCheckFailure
+                    ? "Firebase app verification blocked cloud sync. The chat is saved here; tap to retry."
+                    : denied
+                        ? "Firebase denied cloud sync. The chat is saved here; tap to retry."
+                        : offline
+                            ? "Cloud sync is paused. The chat is saved here; tap to retry."
+                            : "Cloud sync failed. The chat is saved here; tap to retry."
         : chatHistoryLoadIssue
-            ? "Cloud history could not load. Showing the chats saved on this device."
+            ? historyDenied
+                ? "Firebase denied access to cloud chat history. Showing device copies; tap to retry."
+                : "Cloud history could not load. Showing device copies; tap to retry."
             : "";
     chatSyncStatus.hidden = !hasPendingWrites && !chatHistoryLoadIssue;
+    chatSyncStatus.disabled = oversized || (!hasPendingWrites && !chatHistoryLoadIssue);
 }
 
 async function retryPendingChatWrites(userId = currentUserId) {
@@ -2152,6 +2057,7 @@ async function retryPendingChatWrites(userId = currentUserId) {
                 true
             ).catch(error => console.warn("The synced chat could not refresh its on-device copy.", error));
         } catch (error) {
+            write.errorCode = `${error?.code || error?.name || "sync-failed"} ${error?.message || ""}`.slice(0, 240);
             console.warn("A saved chat is still waiting to sync.", error);
         }
     }
@@ -2205,6 +2111,7 @@ async function saveMessage(text, sender, chatId = activeChatId) {
         updateChatSyncStatus();
         console.log("Firebase: Message saved.");
     } catch (error) {
+        pendingWrite.errorCode = `${error?.code || error?.name || "sync-failed"} ${error?.message || ""}`.slice(0, 240);
         console.error("Firebase Save Error:", error);
         updateChatSyncStatus();
     }
@@ -2355,23 +2262,11 @@ async function loadOldChats(userId = currentUserId) {
             .catch(error => console.warn("Cloud history loaded, but its local copy could not be refreshed.", error));
 
         chatHistoryLoadIssue = false;
+        chatHistoryIssueCode = "";
         refreshChatSessions();
 
-        const tabFeatureWasInitialized = readStoredChatTabState(
-            "localStorage",
-            CHAT_TAB_FEATURE_KEY
-        )?.initialized === true;
-        const chatIdToRestore = restoreChatIdForTab(userId);
-        if (activeTemporaryChatId) {
-            openChat(activeTemporaryChatId);
-        } else if (chatIdToRestore && messagesByChatId.has(chatIdToRestore)) {
-            openChat(chatIdToRestore);
-        } else if (!tabFeatureWasInitialized && pageNavigationType === "reload" && chatSessions.length) {
-            openChat(chatSessions[0].id);
-        } else {
-            startNewChat();
-        }
-        writeStoredChatTabState("localStorage", CHAT_TAB_FEATURE_KEY, { initialized: true });
+        if (activeTemporaryChatId) openChat(activeTemporaryChatId);
+        else startNewChat();
         updateChatSyncStatus();
         void retryPendingChatWrites(userId);
 
@@ -2381,18 +2276,11 @@ async function loadOldChats(userId = currentUserId) {
 
         console.error("Firebase Load Error:", error);
         chatHistoryLoadIssue = true;
+        chatHistoryIssueCode = String(error?.code || error?.name || error?.message || "history-load-failed").slice(0, 240);
         refreshChatSessions();
 
-        const chatIdToRestore = restoreChatIdForTab(userId);
-        if (activeTemporaryChatId) {
-            openChat(activeTemporaryChatId);
-        } else if (chatIdToRestore && messagesByChatId.has(chatIdToRestore)) {
-            openChat(chatIdToRestore);
-        } else {
-            const savedSession = chatSessions.find(session => !isTemporaryChat(session.id));
-            if (savedSession) openChat(savedSession.id);
-            else startNewChat();
-        }
+        if (activeTemporaryChatId) openChat(activeTemporaryChatId);
+        else startNewChat();
         updateChatSyncStatus();
     }
 }
@@ -2559,11 +2447,6 @@ switchAccountButton?.addEventListener("click", handleGoogleLogin);
 saveUserSettingsButton?.addEventListener("click", saveUserPreferences);
 input?.addEventListener("input", resizePrompt);
 window.addEventListener("resize", resizePrompt);
-window.addEventListener("online", () => {
-    if (!currentUserId) return;
-    if (chatHistoryLoadIssue) void ensureChatHistoryLoaded(currentUserId);
-    else void retryPendingChatWrites(currentUserId);
-});
 temporaryChatToggle?.addEventListener("click", () => {
     if (!activeChatId || startedConversationChatIds.has(activeChatId)
         || (messagesByChatId.get(activeChatId) || []).length) return;
@@ -2601,6 +2484,7 @@ onAuthStateChanged(auth, async (user) => {
         }
         currentUserId = null;
         chatHistoryLoadIssue = false;
+        chatHistoryIssueCode = "";
         updateChatSyncStatus();
         chatHistoryReady = false;
         loadedChatHistoryFor = null;
@@ -2631,6 +2515,7 @@ onAuthStateChanged(auth, async (user) => {
 
     if (currentUserId !== user.uid) {
         chatHistoryLoadIssue = false;
+        chatHistoryIssueCode = "";
         loadedChatHistoryFor = null;
         chatHistoryReady = false;
         activeRequestController?.abort();
@@ -2657,7 +2542,18 @@ onAuthStateChanged(auth, async (user) => {
 
 window.addEventListener("focus", () => {
     refreshDailyUsage();
-    if (currentUserId && chatHistoryLoadIssue) void ensureChatHistoryLoaded(currentUserId);
+    if (currentUserId) {
+        if (chatHistoryLoadIssue) void ensureChatHistoryLoaded(currentUserId);
+        void retryPendingChatWrites(currentUserId);
+    }
+});
+window.addEventListener("online", () => {
+    if (currentUserId) void retryPendingChatWrites(currentUserId);
+});
+chatSyncStatus?.addEventListener("click", () => {
+    if (!currentUserId) return;
+    if ([...pendingChatWrites.values()].some(write => write.userId === currentUserId)) void retryPendingChatWrites(currentUserId);
+    else if (chatHistoryLoadIssue) void ensureChatHistoryLoaded(currentUserId);
 });
 
 if (sidebarToggle) {

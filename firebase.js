@@ -3,9 +3,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebas
 import { getFirestore } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 import {
+    CustomProvider,
     initializeAppCheck,
     ReCaptchaEnterpriseProvider
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
+import { getCapacitorPlugin } from "./android-capacitor.mjs";
 
 import { 
     getAuth,
@@ -26,18 +28,37 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
-// Start App Check before accessing Firebase services so every request carries
-// an attestation token. This site key is public and restricted to production hosts.
-export const appCheck = initializeAppCheck(app, {
-  provider: new ReCaptchaEnterpriseProvider(
-      "6LcaQjYuAAAAAN_Egye8K4hwtimJPWtRJo-_HDGU",
-  ),
-  isTokenAutoRefreshEnabled: true,
-});
+// Use native Play Integrity attestation in Capacitor. The website uses the
+// reCAPTCHA key, which is restricted to the live website host and cannot verify
+// the Android WebView origin (capacitor://localhost).
+const isNativeCapacitor = window.Capacitor?.isNativePlatform?.() === true
+  || ["android", "ios"].includes(window.Capacitor?.getPlatform?.());
+let appCheck = null;
+if (isNativeCapacitor) {
+  try {
+    const nativeAppCheck = await getCapacitorPlugin("FirebaseAppCheck");
+    await nativeAppCheck.initialize({ isTokenAutoRefreshEnabled: true });
+    appCheck = initializeAppCheck(app, {
+      provider: new CustomProvider({
+        getToken: () => nativeAppCheck.getToken({ forceRefresh: false })
+      }),
+      isTokenAutoRefreshEnabled: true
+    });
+  } catch (error) {
+    console.error("Native Firebase App Check could not be initialized.", error);
+  }
+} else {
+  appCheck = initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider(
+      "6LcaQjYuAAAAAN_Egye8K4hwtimJPWtRJo-_HDGU"
+    ),
+    isTokenAutoRefreshEnabled: true
+  });
+}
+export { appCheck };
 
 // Export services
 export const db = getFirestore(app);
-const isNativeCapacitor = window.Capacitor?.isNativePlatform?.() === true;
 export const auth = isNativeCapacitor
   ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
   : getAuth(app);

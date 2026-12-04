@@ -24,6 +24,7 @@
     "@grpc/grpc-js": "^1.14.7"
   },
   "dependencies": {
+    "@capacitor-firebase/app-check": "^8.7.0",
     "@capacitor-firebase/authentication": "^8.7.0",
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",

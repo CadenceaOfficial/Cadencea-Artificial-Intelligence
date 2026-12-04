@@ -24,7 +24,7 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css?v=41">
+    <link rel="stylesheet" href="style.css?v=42">
 
     <!-- KaTeX -->
     <link rel="stylesheet"
@@ -76,7 +76,7 @@
                 </button>
             </div>
             <div class="chat-list" id="chatList" aria-label="Your chats"></div>
-            <p id="chatSyncStatus" class="chat-sync-status" role="status" aria-live="polite" hidden></p>
+            <button id="chatSyncStatus" class="chat-sync-status" type="button" aria-label="Retry chat sync" aria-live="polite" hidden disabled></button>
 
             <section class="sidebar-usage" aria-label="Chat storage and daily upload usage">
                 <div class="sidebar-usage-heading">
@@ -308,8 +308,8 @@
                 <textarea
                     id="prompt"
                     rows="1"
-                    placeholder="Hold Mic For Speech"
-                    aria-label="Hold Mic For Speech"></textarea>
+                    placeholder="Hold Send Button For Speech"
+                    aria-label="Hold Send Button For Speech"></textarea>
 
 
                 <!-- Send Button -->
@@ -322,7 +322,6 @@
 
                 <button id="stopResponse" type="button" aria-label="Stop response" title="Stop response" hidden>
                     <span class="stop-response-icon" aria-hidden="true"></span>
-                    <span>Stop</span>
                 </button>
 
             </div>
@@ -387,9 +386,9 @@
 
 
     <!-- Application Script -->
-    <script defer src="./pwa.js?v=41"></script>
-    <script type="module" src="script.js?v=41"></script>
-    <script type="module" src="android-updates.js?v=41"></script>
+    <script defer src="./pwa.js?v=42"></script>
+    <script type="module" src="script.js?v=42"></script>
+    <script type="module" src="android-updates.js?v=42"></script>
 
 </body>
 
