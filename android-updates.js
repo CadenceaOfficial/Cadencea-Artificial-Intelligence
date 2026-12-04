@@ -63,28 +63,61 @@ function getApkAsset(release) {
     return asset;
 }
 
-async function fetchLatestRelease() {
+async function readLatestReleaseData() {
+    const headers = { Accept: "application/vnd.github+json" };
+    if (isAndroidApp) {
+        const http = capacitor.registerPlugin("CapacitorHttp");
+        const response = await http.get({
+            url: LATEST_RELEASE_URL,
+            headers: { ...headers, "User-Agent": "Cadei-Android-App" },
+            connectTimeout: 10_000,
+            readTimeout: 15_000
+        });
+        if (response.status < 200 || response.status >= 300) {
+            throw Object.assign(new Error(`GitHub returned HTTP ${response.status}.`), { status: response.status });
+        }
+        return typeof response.data === "string" ? JSON.parse(response.data) : response.data;
+    }
+
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
     try {
         const response = await fetch(LATEST_RELEASE_URL, {
-            headers: {
-                Accept: "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28"
-            },
+            headers,
             cache: "no-store",
             signal: controller.signal
         });
-        if (!response.ok) throw new Error(`GitHub returned ${response.status}.`);
-        const release = await response.json();
-        if (release?.draft || release?.prerelease || !parseVersion(release?.tag_name)) {
-            throw new Error("The latest release does not have a stable app version.");
-        }
-        const asset = getApkAsset(release);
-        return { release, asset };
+        if (!response.ok) throw Object.assign(new Error(`GitHub returned HTTP ${response.status}.`), { status: response.status });
+        return await response.json();
     } finally {
         window.clearTimeout(timeout);
     }
+}
+
+function getUpdateCheckFailureMessage(error) {
+    const status = Number(error?.status || 0);
+    if (status === 403) return "GitHub is temporarily limiting update checks. Try again in a few minutes.";
+    if (status === 404) return "GitHub could not find the app’s release information.";
+    if (status >= 500) return `GitHub’s update service returned HTTP ${status}. Try again later.`;
+
+    const details = `${error?.code || ""} ${error?.name || ""} ${error?.message || error || ""}`;
+    if (/UnknownHost|Unable to resolve|ENOTFOUND|ERR_NAME_NOT_RESOLVED/i.test(details)) {
+        return "Android could not resolve github.com. Check DNS, VPN, or private-DNS settings.";
+    }
+    if (/timeout|timed out|AbortError/i.test(details)) {
+        return "GitHub did not respond before the update check timed out. Try again.";
+    }
+    const code = String(error?.code || error?.name || "request failed").slice(0, 48);
+    return `Update check failed (${code}). Tap to try again.`;
+}
+
+async function fetchLatestRelease() {
+    const release = await readLatestReleaseData();
+    if (release?.draft || release?.prerelease || !parseVersion(release?.tag_name)) {
+        throw new Error("The latest release does not have a stable app version.");
+    }
+    const asset = getApkAsset(release);
+    return { release, asset };
 }
 
 async function checkForUpdate({ manual = false } = {}) {
@@ -117,7 +150,7 @@ async function checkForUpdate({ manual = false } = {}) {
         }
     } catch (error) {
         console.warn("Cadei update check failed.", error);
-        if (manual) setMenuStatus("Could not check right now. Try again when you’re connected.");
+        setMenuStatus(getUpdateCheckFailureMessage(error));
     } finally {
         checking = false;
         if (checkButton) checkButton.disabled = false;

@@ -17,7 +17,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## In-app Android updates
 
-On Android, Cadei checks the latest published GitHub Release for this repository and compares its version with the installed app. When a newer release includes an APK named `Cadei.apk`, the app shows an update banner. Tapping **Download & install** downloads the APK into the app cache and opens Android's package installer. Android requires you to confirm installation; on some devices you may first need to allow Cadei to install apps from this source in Android settings.
+On Android, Cadei checks the latest published GitHub Release for this repository through Capacitor's native HTTPS client and compares its version with the installed app. When a newer release includes an APK named `Cadei.apk`, the app shows an update banner. Tapping **Download & install** downloads the APK into the app cache and opens Android's package installer. Android requires you to confirm installation; on some devices you may first need to allow Cadei to install apps from this source in Android settings.
 
 To publish a future update, increment both `versionCode` and `versionName` in `android/app/build.gradle`, build an APK, and publish a GitHub Release with a matching version tag (for example `v1.2.0`) and the APK asset named exactly `Cadei.apk`. Keep the same signing key for every update so Android can install it over the existing app. The repository is public, so release APKs are public downloads. The in-app checker cannot update versions older than the first APK that contains this checker; those users must install the first update once.
 
