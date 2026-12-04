@@ -39,27 +39,6 @@ const BACKEND_URL = USE_LOCAL_BACKEND
 
 
 // =======================================
-// GREETINGS
-// =======================================
-
-const greetings = [
-    "Hello! How can I help?",
-    "Welcome Hero!",
-    "Wanna know something? Just ask!",
-    "Let's create something!",
-    "What are we building today?",
-    "You are great!",
-    "Bored? Let's Chit-Chat!",
-    "Coding?",
-    "Want a joke? Just ask!",
-    "Let's make something awesome!",
-    "Ready to explore?",
-    "Welcome back!",
-    "Hey! Need any help?",
-    "Ready to innovate?"
-];
-
-// =======================================
 // HTML ELEMENTS
 // =======================================
 
@@ -74,11 +53,15 @@ const dismissTaskSuggestion = document.getElementById("dismissTaskSuggestion");
 const stopResponseButton = document.getElementById("stopResponse");
 const sidebar = document.getElementById("sidebar");
 const sidebarToggle = document.getElementById("sidebarToggle");
+const sidebarDrawerClose = document.getElementById("sidebarDrawerClose");
+const sidebarProfileToggle = document.getElementById("sidebarProfileToggle");
+const profileMenu = document.getElementById("profileMenu");
 const sidebarAvatar = document.getElementById("sidebarAvatar");
 const sidebarAvatarFallback = document.getElementById("sidebarAvatarFallback");
 const sidebarUserName = document.getElementById("sidebarUserName");
 const sidebarUserEmail = document.getElementById("sidebarUserEmail");
 const newChatButton = document.getElementById("newChatButton");
+const chatSearchInput = document.getElementById("chatSearch");
 const chatList = document.getElementById("chatList");
 const storageUsedLabel = document.getElementById("storageUsedLabel");
 const imageDailyUsage = document.getElementById("imageDailyUsage");
@@ -93,6 +76,7 @@ const settingsButton = document.getElementById("settingsButton");
 const settingsPanel = document.getElementById("settingsPanel");
 const logoutButton = document.getElementById("logoutButton");
 const switchAccountButton = document.getElementById("switchAccountButton");
+const themeToggle = document.getElementById("themeToggle");
 const userSettingsFields = document.getElementById("userSettingsFields");
 const userSettingsGuestNote = document.getElementById("userSettingsGuestNote");
 const profileNameInput = document.getElementById("profileName");
@@ -103,7 +87,6 @@ const saveUserSettingsButton = document.getElementById("saveUserSettings");
 const googleLogin = document.getElementById("googleLogin");
 const loginNotice = document.getElementById("loginNotice");
 const loginPromptButton = document.getElementById("loginPromptButton");
-const userProfileButton = document.getElementById("userProfileButton");
 
 const imageUpload = document.getElementById("imageUpload");
 const audioUpload = document.getElementById("audioUpload");
@@ -174,9 +157,25 @@ const CLOSED_CHAT_TAB_KEY = "cadencea.closed-chat-tab.v1";
 const CHAT_TAB_FEATURE_KEY = "cadencea.chat-tab-feature.v1";
 const CHAT_REOPEN_GRACE_MS = 60_000;
 const pageNavigationType = window.performance?.getEntriesByType?.("navigation")?.[0]?.type || "navigate";
-const SIDEBAR_CORNER_KEY = "cadencea.sidebar-mobile-corner.v1";
 const MOBILE_TABLET_MEDIA_QUERY = "(max-width: 1024px), (hover: none) and (pointer: coarse)";
-const SIDEBAR_SIDES = new Set(["left", "right"]);
+const SIDEBAR_MOBILE_QUERY = "(max-width: 760px)";
+const THEME_STORAGE_KEY = "cadei.color-theme.v1";
+
+function applyColorTheme(isDark) {
+    document.body.classList.toggle("dark", Boolean(isDark));
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.content = isDark ? "#20201f" : "#f5f4ed";
+    if (themeToggle) {
+        themeToggle.textContent = isDark ? "Switch to light mode" : "Switch to dark mode";
+        themeToggle.setAttribute("aria-pressed", String(Boolean(isDark)));
+    }
+}
+
+try {
+    applyColorTheme(localStorage.getItem(THEME_STORAGE_KEY) === "dark");
+} catch (error) {
+    applyColorTheme(false);
+}
 
 function formatBytes(value) {
     if (value < 1) return "0 B";
@@ -487,168 +486,73 @@ function updateSidebarAccount(user) {
     }
 
     if (googleLogin) googleLogin.hidden = Boolean(user);
-    if (userProfileButton) userProfileButton.hidden = !user;
     if (logoutButton) logoutButton.hidden = !user;
     if (switchAccountButton) switchAccountButton.hidden = !user;
     if (loginNotice) loginNotice.hidden = Boolean(user);
+
+    const greeting = chat?.querySelector(".empty-chat-state strong");
+    if (greeting) greeting.textContent = getTimeAwareGreeting();
+}
+
+function getTimeAwareGreeting() {
+    const hour = new Date().getHours();
+    const timeGreeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+    const greetingName = currentUserName && currentUserName !== "You" ? `, ${currentUserName}` : "";
+    return `${timeGreeting}${greetingName}`;
 }
 
 function closeSidebar() {
+    closeProfileMenu();
+    if (!window.matchMedia(SIDEBAR_MOBILE_QUERY).matches) return;
     sidebar?.classList.remove("is-open");
-    sidebarToggle?.setAttribute("aria-expanded", "false");
-    sidebarToggle?.setAttribute("aria-label", "Open navigation");
+    document.body.classList.remove("mobile-sidebar-open");
+    syncSidebarToggleState();
 }
 
 function toggleSidebar() {
-    const isOpen = sidebar?.classList.toggle("is-open") || false;
-    sidebarToggle?.setAttribute("aria-expanded", String(isOpen));
-    sidebarToggle?.setAttribute("aria-label", isOpen ? "Close navigation" : "Open navigation");
+    if (!sidebar) return;
+    const isMobile = window.matchMedia(SIDEBAR_MOBILE_QUERY).matches;
+    let isExpanded;
+
+    if (isMobile) {
+        isExpanded = sidebar.classList.toggle("is-open");
+        document.body.classList.toggle("mobile-sidebar-open", isExpanded);
+    } else {
+        const isCollapsed = sidebar.classList.toggle("is-collapsed");
+        isExpanded = !isCollapsed;
+    }
+
+    syncSidebarToggleState();
 }
 
-function initializeMovableSidebar() {
-    if (!sidebar || !sidebarToggle || !window.matchMedia) return;
-
-    let pointerDrag = null;
-    let suppressNextClick = false;
-    let suppressClickTimer = null;
-
-    const clearInlinePosition = () => {
-        ["top", "right", "bottom", "left", "transform", "--sidebar-anchor-y"].forEach(property => {
-            sidebar.style.removeProperty(property);
-        });
-    };
-
-    const applySavedPosition = () => {
-        const saved = readStoredChatTabState("localStorage", SIDEBAR_CORNER_KEY);
-        const legacyCorner = saved?.corner;
-        const legacySide = typeof legacyCorner === "string" && legacyCorner.endsWith("right")
-            ? "right"
-            : "left";
-        const side = SIDEBAR_SIDES.has(saved?.side) ? saved.side : legacySide;
-        const legacyY = typeof legacyCorner === "string" && legacyCorner.startsWith("bottom")
-            ? 0.82
-            : 0.18;
-        const rawRatio = Number(saved?.yRatio);
-        const yRatio = Number.isFinite(rawRatio) ? Math.min(0.95, Math.max(0.05, rawRatio)) : legacyY;
-
-        clearInlinePosition();
-        if (SIDEBAR_SIDES.has(saved?.side) || typeof legacyCorner === "string") {
-            sidebar.dataset.mobileSide = side;
-            sidebar.style.setProperty("--sidebar-anchor-y", `${yRatio * 100}%`);
-        } else {
-            delete sidebar.dataset.mobileSide;
-        }
-    };
-
-    const suppressDragClick = event => {
-        if (!suppressNextClick) return;
-        suppressNextClick = false;
-        window.clearTimeout(suppressClickTimer);
-        event.preventDefault();
-        event.stopImmediatePropagation();
-    };
-
-    const suppressGeneratedClick = () => {
-        suppressNextClick = true;
-        window.clearTimeout(suppressClickTimer);
-        suppressClickTimer = window.setTimeout(() => {
-            suppressNextClick = false;
-        }, 200);
-    };
-
-    const finishPointerDrag = event => {
-        if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
-
-        const didMove = pointerDrag.didMove;
-        pointerDrag = null;
-
-        if (!didMove) return;
-
-        const bounds = sidebar.getBoundingClientRect();
-        const horizontalSide = bounds.left + bounds.width / 2 < window.innerWidth / 2
-            ? "left"
-            : "right";
-        const yRatio = Math.min(0.95, Math.max(0.05,
-            (bounds.top + bounds.height / 2) / Math.max(1, window.innerHeight)));
-
-        sidebar.dataset.mobileSide = horizontalSide;
-        delete sidebar.dataset.dragging;
-        clearInlinePosition();
-        sidebar.style.setProperty("--sidebar-anchor-y", `${yRatio * 100}%`);
-        writeStoredChatTabState("localStorage", SIDEBAR_CORNER_KEY, {
-            side: horizontalSide,
-            yRatio
-        });
-        suppressGeneratedClick();
-    };
-
-    sidebarToggle.addEventListener("pointerdown", event => {
-        if (sidebar.classList.contains("is-open")) return;
-        if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
-
-        // Measure the compact rail even if hover has expanded the panel. This
-        // keeps a drag from jumping toward the middle of the expanded panel.
-        const previousDraggingState = sidebar.dataset.dragging;
-        sidebar.dataset.dragging = "true";
-        const railBounds = sidebar.getBoundingClientRect();
-        if (previousDraggingState === undefined) {
-            delete sidebar.dataset.dragging;
-        } else {
-            sidebar.dataset.dragging = previousDraggingState;
-        }
-
-        const rawOffsetY = event.clientY - railBounds.top;
-        pointerDrag = {
-            pointerId: event.pointerId,
-            startX: event.clientX,
-            startY: event.clientY,
-            offsetX: Math.min(55, Math.max(0, event.clientX - railBounds.left)),
-            offsetY: rawOffsetY >= 0 && rawOffsetY <= 126 ? rawOffsetY : 63,
-            dragThreshold: event.pointerType === "touch" ? 14 : 8,
-            didMove: false
-        };
-
-        try {
-            sidebarToggle.setPointerCapture(event.pointerId);
-        } catch (error) {
-            // Pointer capture can be unavailable in older mobile browsers.
-        }
-    });
-
-    sidebarToggle.addEventListener("pointermove", event => {
-        if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
-
-        const deltaX = event.clientX - pointerDrag.startX;
-        const deltaY = event.clientY - pointerDrag.startY;
-        if (!pointerDrag.didMove && Math.hypot(deltaX, deltaY) < pointerDrag.dragThreshold) return;
-
-        if (!pointerDrag.didMove) {
-            pointerDrag.didMove = true;
-            sidebar.dataset.dragging = "true";
-            sidebar.style.transform = "none";
-            sidebar.style.right = "auto";
-            sidebar.style.bottom = "auto";
-        }
-
-        const railWidth = 56;
-        const railHeight = 126;
-        const maxLeft = Math.max(0, window.innerWidth - railWidth);
-        const maxTop = Math.max(0, window.innerHeight - railHeight);
-        const left = Math.min(maxLeft, Math.max(0, event.clientX - pointerDrag.offsetX));
-        const top = Math.min(maxTop, Math.max(0, event.clientY - pointerDrag.offsetY));
-
-        sidebar.style.left = `${left}px`;
-        sidebar.style.top = `${top}px`;
-        event.preventDefault();
-    });
-
-    sidebarToggle.addEventListener("pointerup", finishPointerDrag);
-    sidebarToggle.addEventListener("pointercancel", finishPointerDrag);
-    sidebarToggle.addEventListener("lostpointercapture", finishPointerDrag);
-    sidebarToggle.addEventListener("click", suppressDragClick, true);
-
-    applySavedPosition();
+function syncSidebarToggleState() {
+    if (!sidebarToggle || !sidebar) return;
+    const isMobile = window.matchMedia(SIDEBAR_MOBILE_QUERY).matches;
+    if (isMobile) sidebar.classList.remove("is-collapsed");
+    const isExpanded = isMobile
+        ? sidebar.classList.contains("is-open")
+        : !sidebar.classList.contains("is-collapsed");
+    document.body.classList.toggle("mobile-sidebar-open", isMobile && isExpanded);
+    const label = isExpanded ? "Collapse sidebar" : "Open navigation";
+    sidebarToggle.setAttribute("aria-expanded", String(isExpanded));
+    sidebarToggle.setAttribute("aria-label", label);
+    sidebarToggle.setAttribute("title", label);
 }
+
+function closeProfileMenu() {
+    if (profileMenu) profileMenu.hidden = true;
+    if (sidebarProfileToggle) sidebarProfileToggle.setAttribute("aria-expanded", "false");
+    if (settingsPanel) settingsPanel.hidden = true;
+    if (settingsButton) settingsButton.setAttribute("aria-expanded", "false");
+}
+
+function toggleProfileMenu() {
+    if (!profileMenu) return;
+    const isOpen = profileMenu.hidden;
+    profileMenu.hidden = !isOpen;
+    sidebarProfileToggle?.setAttribute("aria-expanded", String(isOpen));
+}
+
 
 
 // =======================================
@@ -1151,9 +1055,30 @@ function refreshChatSessions() {
 function getRenderableChatSessions() {
     const sessions = [...chatSessions];
     if (activeChatId && !sessions.some(session => session.id === activeChatId)) {
-        sessions.unshift({ id: activeChatId, title: "New chat", messages: [] });
+        sessions.unshift({ id: activeChatId, title: "New chat", updatedAt: Date.now(), messages: [] });
     }
     return sessions;
+}
+
+function chatDateGroup(timestamp) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const chatDay = new Date(timestamp || Date.now());
+    chatDay.setHours(0, 0, 0, 0);
+    const dayDifference = Math.floor((today.getTime() - chatDay.getTime()) / 86_400_000);
+
+    if (dayDifference <= 0) return "Today";
+    if (dayDifference === 1) return "Yesterday";
+    if (dayDifference <= 7) return "Previous 7 Days";
+    return "Older";
+}
+
+function chatMatchesSearch(session, query) {
+    if (!query) return true;
+    const searchableText = [session.title, ...session.messages.map(message => message.text || "")]
+        .join(" ")
+        .toLocaleLowerCase();
+    return searchableText.includes(query);
 }
 
 function updateChatSelectionControls(sessions = getRenderableChatSessions()) {
@@ -1208,8 +1133,31 @@ function renderChatList() {
     chatList.replaceChildren();
 
     const sessions = getRenderableChatSessions();
+    const query = chatSearchInput?.value.trim().toLocaleLowerCase() || "";
+    const visibleSessions = sessions.filter(session => chatMatchesSearch(session, query));
+    const groupOrder = ["Today", "Yesterday", "Previous 7 Days", "Older"];
+    const groups = new Map(groupOrder.map(name => [name, []]));
+    visibleSessions.forEach(session => {
+        groups.get(chatDateGroup(session.updatedAt))?.push(session);
+    });
 
-    sessions.forEach(session => {
+    if (!visibleSessions.length) {
+        const empty = document.createElement("div");
+        empty.className = "chat-list-empty";
+        empty.textContent = query ? "No matching chats" : "No chats yet";
+        chatList.appendChild(empty);
+    }
+
+    groupOrder.forEach(groupName => {
+        const groupSessions = groups.get(groupName);
+        if (!groupSessions?.length) return;
+
+        const heading = document.createElement("div");
+        heading.className = "chat-list-group-heading";
+        heading.textContent = groupName;
+        chatList.appendChild(heading);
+
+        groupSessions.forEach(session => {
         const row = document.createElement("div");
         row.className = "chat-list-row";
         row.dataset.chatId = session.id;
@@ -1240,12 +1188,6 @@ function renderChatList() {
         title.textContent = session.title;
         button.appendChild(title);
 
-        const preview = document.createElement("span");
-        preview.className = "chat-list-preview";
-        const latestMessage = session.messages[session.messages.length - 1];
-        preview.textContent = latestMessage?.text?.split("\n\nExtracted text:", 1)[0] || "Start a conversation";
-        button.appendChild(preview);
-
         button.addEventListener("click", () => {
             if (chatSelectionMode) {
                 updateRenderedChatSelection(session.id, !selectedChatIds.has(session.id));
@@ -1258,21 +1200,103 @@ function renderChatList() {
         });
 
         row.appendChild(button);
+
+        if (!chatSelectionMode && session.messages.length) {
+            const menuTrigger = document.createElement("button");
+            menuTrigger.type = "button";
+            menuTrigger.className = "chat-row-menu-trigger";
+            menuTrigger.textContent = "···";
+            menuTrigger.setAttribute("aria-label", `More options for ${session.title}`);
+            menuTrigger.setAttribute("aria-expanded", "false");
+
+            const rowMenu = document.createElement("div");
+            rowMenu.className = "chat-row-menu";
+            rowMenu.hidden = true;
+
+            const renameButton = document.createElement("button");
+            renameButton.type = "button";
+            renameButton.textContent = "Rename";
+            renameButton.addEventListener("click", event => {
+                event.stopPropagation();
+                rowMenu.hidden = true;
+                menuTrigger.setAttribute("aria-expanded", "false");
+                renameChatSession(session);
+            });
+
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.className = "chat-row-delete";
+            deleteButton.textContent = "Delete";
+            deleteButton.addEventListener("click", event => {
+                event.stopPropagation();
+                rowMenu.hidden = true;
+                menuTrigger.setAttribute("aria-expanded", "false");
+                deleteChatSession(session.id);
+            });
+
+            rowMenu.append(renameButton, deleteButton);
+            menuTrigger.addEventListener("click", event => {
+                event.stopPropagation();
+                chatList.querySelectorAll(".chat-row-menu").forEach(menu => {
+                    if (menu !== rowMenu) menu.hidden = true;
+                });
+                chatList.querySelectorAll(".chat-row-menu-trigger").forEach(trigger => {
+                    if (trigger !== menuTrigger) trigger.setAttribute("aria-expanded", "false");
+                });
+                rowMenu.hidden = !rowMenu.hidden;
+                menuTrigger.setAttribute("aria-expanded", String(!rowMenu.hidden));
+            });
+            row.append(menuTrigger, rowMenu);
+        }
+
         chatList.appendChild(row);
+        });
     });
 
     if (newChatButton) newChatButton.disabled = isSending || isDeletingChats;
     updateChatSelectionControls(sessions);
 }
 
-async function deleteSelectedChats() {
+async function renameChatSession(session) {
+    if (isSending || isDeletingChats || !session.messages.length) return;
+    const newTitle = normalizeChatTitle(window.prompt("Rename chat", session.title));
+    if (!newTitle || newTitle === session.title) return;
+
+    const titleMessage = session.messages.find(message => message.sender === "user") || session.messages[0];
+    if (!titleMessage) return;
+    titleMessage.chatTitle = newTitle;
+    refreshChatSessions();
+    renderChatList();
+
+    if (currentUserId && titleMessage.id) {
+        try {
+            await updateDoc(doc(db, "Users", currentUserId, "Chats", titleMessage.id), { chatTitle: newTitle });
+        } catch (error) {
+            console.warn("Chat title could not be saved.", error);
+        }
+    }
+}
+
+async function deleteChatSession(chatId) {
+    if (isSending || isDeletingChats) return;
+    const session = getRenderableChatSessions().find(item => item.id === chatId);
+    if (!session) return;
+    const label = session.title || "this chat";
+    if (!window.confirm(`Delete “${label}”? Its messages can't be recovered.`)) return;
+
+    selectedChatIds.clear();
+    selectedChatIds.add(chatId);
+    await deleteSelectedChats({ skipConfirmation: true });
+}
+
+async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     if (isSending || isDeletingChats) return;
 
     const chatIds = [...selectedChatIds];
     if (!chatIds.length) return;
 
     const chatCountLabel = chatIds.length === 1 ? "1 chat" : `${chatIds.length} chats`;
-    if (!window.confirm(`Delete ${chatCountLabel}? Their messages can't be recovered.`)) return;
+    if (!skipConfirmation && !window.confirm(`Delete ${chatCountLabel}? Their messages can't be recovered.`)) return;
 
     const userId = currentUserId;
     if (!userId) {
@@ -1393,8 +1417,12 @@ function openChat(chatId) {
         emptyState.className = "empty-chat-state";
 
         const heading = document.createElement("strong");
-        heading.textContent = greetings[Math.floor(Math.random() * greetings.length)];
+        heading.textContent = getTimeAwareGreeting();
         emptyState.appendChild(heading);
+
+        const prompt = document.createElement("p");
+        prompt.textContent = "What can I help with?";
+        emptyState.appendChild(prompt);
 
         chat.appendChild(emptyState);
     } else {
@@ -1709,8 +1737,18 @@ async function handleGoogleLogin() {
 googleLogin?.addEventListener("click", handleGoogleLogin);
 loginPromptButton?.addEventListener("click", handleGoogleLogin);
 switchAccountButton?.addEventListener("click", handleGoogleLogin);
-userProfileButton?.addEventListener("click", toggleSidebar);
 saveUserSettingsButton?.addEventListener("click", saveUserPreferences);
+sidebarProfileToggle?.addEventListener("click", toggleProfileMenu);
+chatSearchInput?.addEventListener("input", renderChatList);
+themeToggle?.addEventListener("click", () => {
+    const isDark = !document.body.classList.contains("dark");
+    applyColorTheme(isDark);
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
+    } catch (error) {
+        console.warn("Theme preference could not be saved on this device.");
+    }
+});
 
 
 // =======================================
@@ -1750,7 +1788,6 @@ onAuthStateChanged(auth, async (user) => {
 
         if (chat) chat.replaceChildren();
         updateSidebarAccount(null);
-        if (userProfileButton) userProfileButton.hidden = true;
         renderChatList();
         closeSidebar();
         startNewChat();
@@ -1776,14 +1813,6 @@ onAuthStateChanged(auth, async (user) => {
     renderDailyUsage();
     updateSidebarAccount(user);
 
-    const photo = document.getElementById("userPhoto");
-
-    if (photo) {
-
-        photo.src = user.photoURL || "";
-
-    }
-
     await ensureChatHistoryLoaded(user.uid);
     await refreshDailyUsage();
 
@@ -1795,8 +1824,12 @@ window.addEventListener("focus", () => {
 
 if (sidebarToggle) {
     sidebarToggle.addEventListener("click", toggleSidebar);
-    initializeMovableSidebar();
+    syncSidebarToggleState();
 }
+
+sidebarDrawerClose?.addEventListener("click", closeSidebar);
+
+window.addEventListener("resize", syncSidebarToggleState);
 
 if (newChatButton) {
     newChatButton.addEventListener("click", () => {
@@ -1845,12 +1878,37 @@ if (logoutButton) {
     });
 }
 
-sidebar?.addEventListener("keydown", event => {
-    if (event.key === "Escape") closeSidebar();
+document.addEventListener("click", event => {
+    const target = event.target;
+    if (profileMenu && !profileMenu.hidden
+        && !profileMenu.contains(target)
+        && !sidebarProfileToggle?.contains(target)) {
+        closeProfileMenu();
+    }
+
+    if (chatList && !target.closest?.(".chat-row-menu, .chat-row-menu-trigger")) {
+        chatList.querySelectorAll(".chat-row-menu").forEach(menu => { menu.hidden = true; });
+        chatList.querySelectorAll(".chat-row-menu-trigger").forEach(trigger => {
+            trigger.setAttribute("aria-expanded", "false");
+        });
+    }
+
+    const isMobile = window.matchMedia(SIDEBAR_MOBILE_QUERY).matches;
+    if (isMobile && sidebar && !sidebar.contains(target) && !sidebarToggle?.contains(target)) {
+        closeSidebar();
+    }
 });
 
-document.addEventListener("click", event => {
-    if (sidebar && !sidebar.contains(event.target)) closeSidebar();
+document.addEventListener("keydown", event => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && chatSearchInput) {
+        event.preventDefault();
+        chatSearchInput.focus();
+    }
+
+    if (event.key === "Escape") {
+        closeProfileMenu();
+        closeSidebar();
+    }
 });
 
 

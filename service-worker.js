@@ -1,5 +1,5 @@
-const CACHE_NAME = "cadencea-ai-shell-v24";
-const ASSET_VERSION = "24";
+const CACHE_NAME = "cadencea-ai-shell-v25";
+const ASSET_VERSION = "25";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",

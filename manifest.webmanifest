@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
-  "background_color": "#ffffff",
-  "theme_color": "#287A74",
+  "background_color": "#F5F4ED",
+  "theme_color": "#F5F4ED",
   "categories": ["productivity", "education"],
   "icons": [
     {
