@@ -56,6 +56,8 @@ const sidebarToggle = document.getElementById("sidebarToggle");
 const sidebarDrawerClose = document.getElementById("sidebarDrawerClose");
 const sidebarProfileToggle = document.getElementById("sidebarProfileToggle");
 const profileMenu = document.getElementById("profileMenu");
+const activeChatHeading = document.getElementById("activeChatHeading");
+const brandByline = document.getElementById("brandByline");
 const sidebarAvatar = document.getElementById("sidebarAvatar");
 const sidebarAvatarFallback = document.getElementById("sidebarAvatarFallback");
 const sidebarUserName = document.getElementById("sidebarUserName");
@@ -142,6 +144,7 @@ let chatHistoryReady = false;
 let loadedChatHistoryFor = null;
 let chatHistoryLoadPromise = null;
 let chatHistoryLoadUserId = null;
+let sendWaveTimer = null;
 const messagesByChatId = new Map();
 const DEVICE_IMAGE_DB_NAME = "cadei-device-images";
 const DEVICE_IMAGE_DB_VERSION = 1;
@@ -1042,6 +1045,18 @@ function scrollChatToLatest() {
     chatAutoScrollFrame = window.requestAnimationFrame(animate);
 }
 
+function triggerSendWaveEffect() {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (sendWaveTimer !== null) window.clearTimeout(sendWaveTimer);
+    document.body.classList.remove("send-wave-effect");
+    void document.body.offsetWidth;
+    document.body.classList.add("send-wave-effect");
+    sendWaveTimer = window.setTimeout(() => {
+        document.body.classList.remove("send-wave-effect");
+        sendWaveTimer = null;
+    }, 760);
+}
+
 function focusComposerIfDesktop() {
     if (!input || window.matchMedia?.(MOBILE_TABLET_MEDIA_QUERY).matches) return;
     input.focus({ preventScroll: true });
@@ -1163,7 +1178,8 @@ function normalizeStoredChatMessage(data) {
         text,
         sender,
         time: data.time ?? data.timestamp ?? data.createdAt ?? 0,
-        chatTitle: typeof data.chatTitle === "string" ? data.chatTitle : null
+        chatTitle: typeof data.chatTitle === "string" ? data.chatTitle : null,
+        pinned: data.pinned === true
     };
 }
 
@@ -1177,6 +1193,16 @@ function timestampMillis(value) {
     }
     if (Number.isFinite(value?.seconds)) return value.seconds * 1000;
     return 0;
+}
+
+function updateActiveChatHeading() {
+    const activeSession = chatSessions.find(session => session.id === activeChatId);
+    const hasTopic = Boolean(activeSession?.messages.length);
+    const heading = hasTopic ? activeSession.title : "Cadei";
+
+    if (activeChatHeading) activeChatHeading.textContent = heading;
+    if (brandByline) brandByline.hidden = hasTopic;
+    document.title = hasTopic ? `${heading} · Cadei` : "Cadei";
 }
 
 function titleForChat(chatId, messages) {
@@ -1270,11 +1296,13 @@ function refreshChatSessions() {
             return {
                 id,
                 title: titleForChat(id, orderedMessages),
+                pinned: orderedMessages.some(message => message.pinned === true),
                 updatedAt: timestampMillis(latestMessage?.time),
                 messages: orderedMessages
             };
         })
-        .sort((left, right) => right.updatedAt - left.updatedAt);
+        .sort((left, right) => Number(right.pinned) - Number(left.pinned) || right.updatedAt - left.updatedAt);
+    updateActiveChatHeading();
     updateStorageUsageMeter();
 }
 
@@ -1353,6 +1381,82 @@ function updateRenderedChatSelection(chatId, checked) {
     updateChatSelectionControls();
 }
 
+function chatTranscriptForSharing(session) {
+    const lines = [...session.messages]
+        .sort((left, right) => timestampMillis(left.time) - timestampMillis(right.time))
+        .map(message => {
+            const hasImage = deviceImageIdsInText(message.text).length > 0
+                || /(?:^|\n)\[Image\]\s*$/.test(message.text || "");
+            const content = stripDeviceImageMarkers(message.text)
+                .replace(/(?:^|\n)\[Image\]\s*$/, "")
+                .trim();
+            const imageNote = hasImage
+                ? (message.sender === "ai" ? "[Generated image attached]" : "[Image attached]")
+                : "";
+            const fullContent = [content, imageNote].filter(Boolean).join("\n");
+            return `${message.sender === "ai" ? "Cadei" : "You"}: ${fullContent || "[Attachment]"}`;
+        });
+
+    return `${session.title}\n\n${lines.join("\n\n")}`;
+}
+
+async function shareChatSession(session) {
+    const text = chatTranscriptForSharing(session);
+    try {
+        if (typeof navigator.share === "function") {
+            await navigator.share({ title: session.title, text });
+            return;
+        }
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            window.alert("The full chat was copied. You can paste it into any app.");
+            return;
+        }
+
+        const copyField = document.createElement("textarea");
+        copyField.value = text;
+        copyField.setAttribute("readonly", "");
+        copyField.style.position = "fixed";
+        copyField.style.opacity = "0";
+        document.body.appendChild(copyField);
+        copyField.select();
+        const copied = document.execCommand("copy");
+        copyField.remove();
+        if (!copied) throw new Error("Clipboard access is unavailable.");
+        window.alert("The full chat was copied. You can paste it into any app.");
+    } catch (error) {
+        if (error?.name !== "AbortError") {
+            console.warn("Chat could not be shared.", error);
+            window.alert("This chat could not be shared from this browser.");
+        }
+    }
+}
+
+async function setChatPinned(session, pinned) {
+    if (!session.messages.length || isDeletingChats) return;
+    const pinRecord = session.messages.find(message => message.sender === "user" && message.id)
+        || session.messages.find(message => message.id);
+    if (!pinRecord) return;
+
+    const previousValue = session.pinned === true;
+    pinRecord.pinned = Boolean(pinned);
+    refreshChatSessions();
+    renderChatList();
+
+    if (!currentUserId) return;
+    try {
+        await updateDoc(doc(db, "Users", currentUserId, "Chats", pinRecord.id), {
+            pinned: Boolean(pinned)
+        });
+    } catch (error) {
+        pinRecord.pinned = previousValue;
+        refreshChatSessions();
+        renderChatList();
+        console.error("Chat pin state could not be saved.", error);
+        window.alert("This chat’s pin could not be saved. Please try again.");
+    }
+}
+
 function renderChatList() {
     if (!chatList) return;
 
@@ -1361,10 +1465,10 @@ function renderChatList() {
     const sessions = getRenderableChatSessions();
     const query = chatSearchInput?.value.trim().toLocaleLowerCase() || "";
     const visibleSessions = sessions.filter(session => chatMatchesSearch(session, query));
-    const groupOrder = ["Today", "Yesterday", "Previous 7 Days", "Older"];
+    const groupOrder = ["Pinned", "Today", "Yesterday", "Previous 7 Days", "Older"];
     const groups = new Map(groupOrder.map(name => [name, []]));
     visibleSessions.forEach(session => {
-        groups.get(chatDateGroup(session.updatedAt))?.push(session);
+        groups.get(session.pinned ? "Pinned" : chatDateGroup(session.updatedAt))?.push(session);
     });
 
     if (!visibleSessions.length) {
@@ -1387,6 +1491,7 @@ function renderChatList() {
         const row = document.createElement("div");
         row.className = "chat-list-row";
         row.dataset.chatId = session.id;
+        row.style.setProperty("--chat-row-index", String(Math.min(chatList.childElementCount, 9)));
 
         if (chatSelectionMode) {
             const checkbox = document.createElement("input");
@@ -1439,6 +1544,28 @@ function renderChatList() {
             rowMenu.className = "chat-row-menu";
             rowMenu.hidden = true;
 
+            const pinButton = document.createElement("button");
+            pinButton.type = "button";
+            pinButton.className = "chat-row-pin";
+            pinButton.textContent = session.pinned ? "Unpin" : "Pin to top";
+            pinButton.addEventListener("click", event => {
+                event.stopPropagation();
+                rowMenu.hidden = true;
+                menuTrigger.setAttribute("aria-expanded", "false");
+                setChatPinned(session, !session.pinned);
+            });
+
+            const shareButton = document.createElement("button");
+            shareButton.type = "button";
+            shareButton.className = "chat-row-share";
+            shareButton.textContent = "Share chat";
+            shareButton.addEventListener("click", event => {
+                event.stopPropagation();
+                rowMenu.hidden = true;
+                menuTrigger.setAttribute("aria-expanded", "false");
+                shareChatSession(session);
+            });
+
             const renameButton = document.createElement("button");
             renameButton.type = "button";
             renameButton.textContent = "Rename";
@@ -1460,7 +1587,7 @@ function renderChatList() {
                 deleteChatSession(session.id);
             });
 
-            rowMenu.append(renameButton, deleteButton);
+            rowMenu.append(pinButton, shareButton, renameButton, deleteButton);
             menuTrigger.addEventListener("click", event => {
                 event.stopPropagation();
                 chatList.querySelectorAll(".chat-row-menu").forEach(menu => {
@@ -1611,6 +1738,8 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
 function appendHistoryMessage(messageData) {
     const message = document.createElement("div");
     message.className = `message ${messageData.sender === "ai" ? "ai" : "user"}`;
+    message.classList.add("chat-history-message");
+    message.style.setProperty("--chat-message-index", String(Math.min(chat.childElementCount, 8)));
     const imageIds = deviceImageIdsInText(messageData.text);
     const cleanText = stripDeviceImageMarkers(messageData.text);
     const hasUnsavedImage = messageData.sender === "user" && /(?:^|\n)\[Image\]\s*$/.test(cleanText);
@@ -1650,6 +1779,7 @@ function openChat(chatId) {
     if (!chatId || isSending) return;
 
     activeChatId = chatId;
+    updateActiveChatHeading();
     saveActiveChatTabState();
     if (!messagesByChatId.has(chatId)) messagesByChatId.set(chatId, []);
 
@@ -2702,7 +2832,7 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
     const requestChatId = activeChatId;
 
     const text = input.value.trim();
-    const composerRect = animateFromComposer && input
+    const composerRect = (animateFromComposer || text) && input
         ? input.getBoundingClientRect()
         : null;
 
@@ -2762,6 +2892,8 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         allowDeviceImageStorage = await requestDeviceImageStorageConsent();
         if (auth.currentUser?.uid !== currentUserId) return;
     }
+
+    triggerSendWaveEffect();
 
     cancelChatAutoScroll();
     pauseChatAutoScroll = false;

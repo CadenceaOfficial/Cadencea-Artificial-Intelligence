@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Cadei">
 
-    <title>Cadencea AI</title>
+    <title>Cadei</title>
 
     <meta name="description" content="Cadencea AI — Your intelligent AI assistant.">
 
@@ -24,7 +24,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css?v=28">
+    <link rel="stylesheet" href="style.css?v=29">
 
     <!-- KaTeX -->
     <link rel="stylesheet"
@@ -36,6 +36,15 @@
 
 <body class="dark">
 
+    <svg class="effect-definitions" aria-hidden="true" focusable="false">
+        <filter id="sendWaveFilter" x="-2%" y="-2%" width="104%" height="104%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="1" seed="4" result="waveNoise">
+                <animate attributeName="baseFrequency" values="0.012 0.02;0.036 0.006;0.012 0.02" dur="720ms" repeatCount="1"></animate>
+            </feTurbulence>
+            <feDisplacementMap in="SourceGraphic" in2="waveNoise" scale="7" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>
+        </filter>
+    </svg>
+
     <!-- Background -->
     <div class="background"></div>
 
@@ -44,7 +53,7 @@
         <div class="sidebar-content">
             <button class="sidebar-new-chat" id="newChatButton" type="button">
                 <span aria-hidden="true">+</span>
-                <span>New chat</span>
+                <span class="new-chat-label">New Chat</span>
             </button>
 
             <label class="sidebar-search">
@@ -150,8 +159,8 @@
                 </button>
 
                 <div class="brand">
-                    <h1>Cadei</h1>
-                    <p>by Shourya Sinha</p>
+                    <h1 id="activeChatHeading">Cadei</h1>
+                    <p id="brandByline">by Shourya Sinha</p>
                 </div>
 
             </div>
@@ -358,8 +367,8 @@
 
 
     <!-- Application Script -->
-    <script defer src="./pwa.js?v=28"></script>
-    <script type="module" src="script.js?v=28"></script>
+    <script defer src="./pwa.js?v=29"></script>
+    <script type="module" src="script.js?v=29"></script>
 
 </body>
 

@@ -42,15 +42,18 @@ service cloud.firestore {
         allow create: if ownsUserData(userId) && validChatMessage();
         allow delete: if ownsUserData(userId);
         allow update: if ownsUserData(userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["chatTitle"])
-          && request.resource.data.keys().hasOnly(["text", "sender", "time", "chatTitle"])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["chatTitle", "pinned"])
+          && request.resource.data.keys().hasOnly(["text", "sender", "time", "chatTitle", "pinned"])
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 24000
           && request.resource.data.sender in ["user", "ai"]
           && request.resource.data.time is timestamp
           && request.resource.data.time == resource.data.time
-          && request.resource.data.chatTitle is string
-          && request.resource.data.chatTitle.size() <= 44;
+          && (!request.resource.data.keys().hasAny(["chatTitle"])
+            || (request.resource.data.chatTitle is string
+              && request.resource.data.chatTitle.size() <= 44))
+          && (!request.resource.data.keys().hasAny(["pinned"])
+            || request.resource.data.pinned is bool);
       }
     }
   }
