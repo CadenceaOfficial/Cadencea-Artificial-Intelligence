@@ -375,6 +375,24 @@ function replaceDeviceChatCacheForUser(userId, records) {
     }));
 }
 
+function deleteDeviceChatCacheMessages(userId, messageIds) {
+    if (!window.indexedDB || !userId || !messageIds.length) return Promise.resolve();
+    const ids = new Set(messageIds);
+    return openDeviceImageDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(DEVICE_CHAT_STORE_NAME, "readwrite");
+        const request = transaction.objectStore(DEVICE_CHAT_STORE_NAME).openCursor();
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            if (cursor.value.userId === userId && ids.has(cursor.value.messageId)) cursor.delete();
+            cursor.continue();
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("Deleted message copies could not be removed from this device."));
+        transaction.onabort = () => reject(transaction.error || new Error("Local message cleanup was interrupted."));
+    }));
+}
+
 function deleteDeviceChatCacheForChats(userId, chatIds) {
     if (!window.indexedDB || !userId || !chatIds.length) return Promise.resolve();
     const ids = new Set(chatIds);
@@ -599,7 +617,7 @@ function renderDailyUsage() {
     if (pickCamera) pickCamera.disabled = imagesOverLimit;
     if (pickDocument) pickDocument.disabled = documentsOverLimit;
     if (send) {
-        send.disabled = isSending;
+        send.disabled = isSending || isDeletingChats;
         send.title = "Send message";
     }
 }
@@ -1687,12 +1705,13 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
 
     const userId = currentUserId;
     const deletedChatIds = new Set(chatIds);
-    for (const [messageId, write] of pendingChatWrites) {
-        if (deletedChatIds.has(write.chatId)) pendingChatWrites.delete(messageId);
-    }
     updateChatSyncStatus();
     const temporaryIds = chatIds.filter(chatId => isTemporaryChat(chatId));
     const persistentIds = chatIds.filter(chatId => !isTemporaryChat(chatId));
+    const messagesForDeletedChats = new Map(persistentIds.map(chatId => [
+        chatId,
+        [...(messagesByChatId.get(chatId) || [])]
+    ]));
     const activeChatWasDeleted = chatIds.includes(activeChatId);
     (userId ? temporaryIds : chatIds).forEach(chatId => {
         messagesByChatId.delete(chatId);
@@ -1713,18 +1732,20 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     }
 
     isDeletingChats = true;
+    if (send) send.disabled = true;
     renderChatList();
-    const messageReferences = persistentIds.flatMap(chatId =>
-        (messagesByChatId.get(chatId) || [])
-            .filter(message => typeof message.id === "string" && message.id)
-            .map(message => ({
-                id: message.id,
-                reference: doc(db, "Users", userId, "Chats", message.id)
-            }))
-    );
     const deletedMessageIds = new Set();
+    let messageReferences = [];
 
     try {
+        messageReferences = persistentIds.flatMap(chatId =>
+            (messagesForDeletedChats.get(chatId) || [])
+                .filter(message => typeof message.id === "string" && message.id)
+                .map(message => ({
+                    id: message.id,
+                    reference: doc(db, "Users", userId, "Chats", message.id)
+                }))
+        );
         for (let index = 0; index < messageReferences.length; index += 450) {
             const chunk = messageReferences.slice(index, index + 450);
             const batch = writeBatch(db);
@@ -1733,8 +1754,16 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
             chunk.forEach(message => deletedMessageIds.add(message.id));
         }
     } catch (error) {
-        if (currentUserId !== userId) return;
+        if (currentUserId !== userId) {
+            isDeletingChats = false;
+            if (send) send.disabled = isSending;
+            selectedChatIds.clear();
+            chatSelectionMode = false;
+            renderChatList();
+            return;
+        }
         isDeletingChats = false;
+        if (send) send.disabled = isSending;
         persistentIds.forEach(chatId => {
             const messages = messagesByChatId.get(chatId) || [];
             const remaining = messages.filter(message => !deletedMessageIds.has(message.id));
@@ -1746,8 +1775,14 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
             }
         });
 
+        await deleteDeviceChatCacheMessages(userId, [...deletedMessageIds]).catch(cacheError => {
+            console.warn("Successfully deleted messages could not be removed from the local cache.", cacheError);
+        });
         selectedChatIds.clear();
-        chatSelectionMode = false;
+        persistentIds.forEach(chatId => {
+            if (messagesByChatId.has(chatId)) selectedChatIds.add(chatId);
+        });
+        chatSelectionMode = selectedChatIds.size > 0;
         refreshChatSessions();
         if (activeChatWasDeleted && !messagesByChatId.has(activeChatId)) {
             activeChatId = null;
@@ -1757,19 +1792,45 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
         } else {
             renderChatList();
         }
+        updateChatSyncStatus();
         console.error("Some selected chats could not be deleted:", error);
-        window.alert("Some chats could not be deleted. Please check your connection and try again.");
+        const code = String(error?.code || error?.name || "delete-failed").slice(0, 80);
+        const details = /permission-denied|unauthorized/i.test(code)
+            ? "Firebase denied the delete. Check that you are signed in to the right account and that Firebase App Check and Firestore rules allow chat deletion."
+            : /unavailable|network|deadline-exceeded/i.test(code)
+                ? "The connection dropped before the delete finished. Your chats are still saved; reconnect and try again."
+                : /app.?check|attest|integrity/i.test(code)
+                    ? "Firebase app verification blocked this delete. Check the Android App Check setup, then retry."
+                    : `Firebase could not finish deleting these chats (code: ${code}). Your remaining chats are still saved.`;
+        window.alert(details);
         return;
     }
 
-    if (currentUserId !== userId) return;
-    deleteDeviceImagesForChats(persistentIds).catch(error => {
-        console.warn("Images for deleted chats could not be removed from this device.", error);
+    if (currentUserId !== userId) {
+        isDeletingChats = false;
+        if (send) send.disabled = isSending;
+        selectedChatIds.clear();
+        chatSelectionMode = false;
+        renderChatList();
+        return;
+    }
+    for (const [messageId, write] of pendingChatWrites) {
+        if (deletedChatIds.has(write.chatId)) pendingChatWrites.delete(messageId);
+    }
+    const localCleanupResults = await Promise.allSettled([
+        deleteDeviceImagesForChats(persistentIds),
+        deleteDeviceChatCacheForChats(userId, persistentIds)
+    ]);
+    const localCleanupFailed = localCleanupResults.some(result => result.status === "rejected");
+    localCleanupResults.forEach(result => {
+        if (result.status === "rejected") console.warn("Local copies for deleted chats could not be fully removed.", result.reason);
     });
-    deleteDeviceChatCacheForChats(userId, persistentIds).catch(error => {
-        console.warn("Deleted chat copies could not be removed from this device.", error);
-    });
+    updateChatSyncStatus();
     isDeletingChats = false;
+    if (send) send.disabled = isSending;
+    if (localCleanupFailed) {
+        window.alert("The chat was deleted from your account, but a copy could not be cleared from this device. It may reappear here until storage is available.");
+    }
     persistentIds.forEach(chatId => {
         messagesByChatId.delete(chatId);
         startedConversationChatIds.delete(chatId);
@@ -3191,7 +3252,7 @@ dismissTaskSuggestion?.addEventListener("click", () => {
 
 async function sendMessage({ animateFromComposer = false, forcedTask = null, skipTaskSuggestion = false } = {}) {
 
-    if (isSending || isVoiceTranscribing) return;
+    if (isSending || isVoiceTranscribing || isDeletingChats) return;
 
     if (currentUserId && !isTemporaryChat() && !chatHistoryReady) {
         await ensureChatHistoryLoaded(currentUserId);
@@ -3455,7 +3516,7 @@ function setSendVoiceState(state) {
     const transcribing = state === "transcribing";
     send.classList.toggle("voice-recording", recording);
     send.classList.toggle("voice-transcribing", transcribing);
-    send.disabled = transcribing || isSending;
+    send.disabled = transcribing || isSending || isDeletingChats;
     send.setAttribute("aria-pressed", String(recording));
     send.setAttribute(
         "aria-label",
