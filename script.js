@@ -13,6 +13,8 @@ import {
 import {
     onAuthStateChanged,
     signInWithPopup,
+    signInWithCredential,
+    GoogleAuthProvider,
     signOut
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
@@ -2084,9 +2086,23 @@ async function ensureChatHistoryLoaded(userId = currentUserId) {
 // =======================================
 
 async function signInWithGoogleAccountChooser() {
-    googleProvider.setCustomParameters({ prompt: "select_account" });
-    const result = await signInWithPopup(auth, googleProvider);
-    const user = result.user;
+    let user;
+    if (window.Capacitor?.getPlatform?.() === "android") {
+        const firebaseAuthentication = window.Capacitor.registerPlugin("FirebaseAuthentication");
+        const nativeResult = await firebaseAuthentication.signInWithGoogle({
+            skipNativeAuth: true,
+            useCredentialManager: true
+        });
+        const idToken = nativeResult.credential?.idToken;
+        if (!idToken) throw new Error("Google sign-in did not return an ID token.");
+        const credential = GoogleAuthProvider.credential(idToken);
+        const result = await signInWithCredential(auth, credential);
+        user = result.user;
+    } else {
+        googleProvider.setCustomParameters({ prompt: "select_account" });
+        const result = await signInWithPopup(auth, googleProvider);
+        user = result.user;
+    }
     try {
         await setDoc(doc(db, "Users", user.uid), {
             name: user.displayName || "User",
@@ -2239,6 +2255,10 @@ if (logoutButton) {
     logoutButton.addEventListener("click", async () => {
         activeRequestController?.abort();
         try {
+            if (window.Capacitor?.getPlatform?.() === "android") {
+                const firebaseAuthentication = window.Capacitor.registerPlugin("FirebaseAuthentication");
+                await firebaseAuthentication.signOut();
+            }
             await signOut(auth);
         } catch (error) {
             console.error("Sign out failed:", error);
@@ -2673,9 +2693,13 @@ async function aiReply(text, image, savedMessageId, signal, chatId, attachmentTy
         console.error("AI Communication Error:", error);
 
         const isDailyLimit = /Daily (image upload|document upload) limit reached/i.test(error.message);
+        const isNetworkError = error instanceof TypeError
+            || /failed to fetch|networkerror|load failed/i.test(error?.message || "");
         addMessage(
             isDailyLimit
                 ? "Your Daily Free Usage Limit Is Reached..."
+                : isNetworkError
+                    ? "I couldn't reach Cadei's server. Check your internet connection and try again."
                 : task === "image"
                     ? error instanceof Error && error.message && !error.message.startsWith("Backend Error:")
                         ? error.message

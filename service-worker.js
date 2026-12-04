@@ -1,11 +1,12 @@
-const CACHE_NAME = "cadencea-ai-shell-v29";
-const ASSET_VERSION = "29";
+const CACHE_NAME = "cadencea-ai-shell-v31";
+const ASSET_VERSION = "31";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
   `./index.html?v=${ASSET_VERSION}`,
   `./style.css?v=${ASSET_VERSION}`,
   `./script.js?v=${ASSET_VERSION}`,
+  `./android-updates.js?v=${ASSET_VERSION}`,
   `./pwa.js?v=${ASSET_VERSION}`,
   "./firebase.js",
   "./manifest.webmanifest",

@@ -13,7 +13,7 @@
 	"upload_source_maps": true,
 	"vars": {
 		"FIREBASE_PROJECT_ID": "cadence-ai-37cdf",
-		"ALLOWED_ORIGINS": "https://cadenceaofficial.github.io,https://cadence-ai-37cdf.web.app,https://cadence-ai-37cdf.firebaseapp.com"
+		"ALLOWED_ORIGINS": "https://cadenceaofficial.github.io,https://cadence-ai-37cdf.web.app,https://cadence-ai-37cdf.firebaseapp.com,https://localhost"
 	},
 	"durable_objects": {
 		"bindings": [

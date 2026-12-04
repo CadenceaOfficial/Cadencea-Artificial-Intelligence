@@ -2362,6 +2362,11 @@ button:active {
     }
 
 }
+
+/* Android 15+ draws edge-to-edge; keep the app controls below the status bar. */
+html.capacitor-android .app {
+    padding-top: max(env(safe-area-inset-top, 0px), 24px);
+}
 /* ==========================================
    CADENCEA AI — ALIGNMENT FIX
 ========================================== */
@@ -2640,6 +2645,60 @@ footer {
         width: 52px !important;
         height: 52px !important;
     }
+}
+
+.android-update-banner {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 14px 0;
+    padding: 11px 12px;
+    border: 1px solid var(--dash-border);
+    border-radius: 13px;
+    background: var(--dash-surface);
+    color: var(--dash-text);
+    box-shadow: 0 5px 18px rgba(36, 28, 22, .08);
+}
+
+.android-update-banner[hidden] { display: none !important; }
+
+.android-update-copy {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 3px;
+    min-width: 0;
+}
+
+.android-update-copy strong { font-size: 14px; }
+.android-update-copy span { color: var(--dash-muted); font-size: 12px; line-height: 1.4; }
+
+.android-update-banner button {
+    min-height: 36px;
+    border: 0;
+    border-radius: 9px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.android-update-install {
+    flex: 0 0 auto;
+    padding: 0 13px;
+    background: var(--dash-accent);
+    color: #fff !important;
+    font-weight: 650 !important;
+}
+
+.android-update-install:disabled { opacity: .65; cursor: wait; }
+.android-update-later { padding: 0 8px; background: transparent; color: var(--dash-muted); }
+.android-update-menu-status { margin: 3px 12px 8px; color: var(--dash-muted); font-size: 12px; line-height: 1.45; }
+.android-update-menu-status[hidden] { display: none !important; }
+
+@media (max-width: 540px) {
+    .android-update-banner { flex-wrap: wrap; margin-inline: 9px; }
+    .android-update-copy { flex-basis: calc(100% - 16px); }
+    .android-update-install { margin-left: auto; }
 }
 
 /* Calm, glowing composer */

@@ -6,6 +6,10 @@ const isStandalone = window.matchMedia("(display-mode: standalone)").matches
   || window.navigator.standalone === true;
 let installPrompt = null;
 
+if (window.Capacitor?.getPlatform?.() === "android") {
+  document.documentElement.classList.add("capacitor-android");
+}
+
 if ("serviceWorker" in navigator && window.isSecureContext) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./service-worker.js", {scope: "./"})

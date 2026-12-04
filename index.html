@@ -24,7 +24,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css?v=29">
+    <link rel="stylesheet" href="style.css?v=30">
 
     <!-- KaTeX -->
     <link rel="stylesheet"
@@ -118,6 +118,10 @@
                             To add Cadei to your Home Screen, open the Share menu and choose “Add to Home Screen.”
                         </p>
                     </div>
+                    <button class="profile-menu-action" id="checkAndroidUpdates" type="button" hidden>
+                        <span aria-hidden="true">↻</span> Check for updates
+                    </button>
+                    <p id="androidUpdateMenuStatus" class="android-update-menu-status" role="status" hidden></p>
                     <a class="profile-menu-action" href="mailto:shouryasinha.ai@gmail.com?subject=Cadei%20Help">
                         <span aria-hidden="true">?</span> Help
                     </a>
@@ -175,6 +179,16 @@
             </div>
 
         </header>
+
+
+        <section id="androidUpdateBanner" class="android-update-banner" role="status" aria-live="polite" hidden>
+            <div class="android-update-copy">
+                <strong id="androidUpdateTitle">Cadei update available</strong>
+                <span id="androidUpdateStatus">A newer version is ready.</span>
+            </div>
+            <button id="androidUpdateInstall" class="android-update-install" type="button">Download &amp; install</button>
+            <button id="androidUpdateLater" class="android-update-later" type="button" aria-label="Later">Later</button>
+        </section>
 
 
         <div id="taskSuggestionBanner" class="task-suggestion-banner" role="status" hidden>
@@ -367,8 +381,9 @@
 
 
     <!-- Application Script -->
-    <script defer src="./pwa.js?v=29"></script>
-    <script type="module" src="script.js?v=29"></script>
+    <script defer src="./pwa.js?v=31"></script>
+    <script type="module" src="script.js?v=31"></script>
+    <script type="module" src="android-updates.js?v=31"></script>
 
 </body>
 

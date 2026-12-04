@@ -9,7 +9,9 @@ import {
 
 import { 
     getAuth,
-    GoogleAuthProvider
+    GoogleAuthProvider,
+    indexedDBLocalPersistence,
+    initializeAuth
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 // Your Firebase configuration
 const firebaseConfig = {
@@ -35,5 +37,8 @@ export const appCheck = initializeAppCheck(app, {
 
 // Export services
 export const db = getFirestore(app);
-export const auth = getAuth(app);
+const isNativeCapacitor = window.Capacitor?.isNativePlatform?.() === true;
+export const auth = isNativeCapacitor
+  ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
+  : getAuth(app);
 export const googleProvider = new GoogleAuthProvider();

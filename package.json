@@ -4,6 +4,10 @@
   "description": "",
   "main": "script.js",
   "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "android:sync": "npm run build:web && cap sync android",
+    "android:open": "cap open android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "test": "npm run test:rules && npm --prefix cadence-ai-backend test -- --run",
     "test:rules": "firebase emulators:exec --only firestore --project demo-cadence-security \"node --test security-tests/firestore.rules.test.cjs\""
   },
@@ -11,10 +15,19 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@firebase/rules-unit-testing": "^5.0.2",
     "firebase": "^12.19.0"
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.7"
+  },
+  "dependencies": {
+    "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capawesome-team/capacitor-file-opener": "^8.1.1"
   }
 }
