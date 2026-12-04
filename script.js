@@ -7,7 +7,8 @@
 import {
     db,
     auth,
-    googleProvider
+    googleProvider,
+    appCheck
 } from "./firebase.js";
 import { getCapacitorPlugin } from "./android-capacitor.mjs";
 
@@ -28,6 +29,8 @@ import {
     serverTimestamp,
     getDocs
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+import { getToken as getFirebaseAppCheckToken } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 
 
 // =======================================
@@ -121,6 +124,7 @@ const documentUpload = document.getElementById("documentUpload");
 // =======================================
 
 let currentUserId = null;
+let greetingRotationIndex = 0;
 let googleLoginInProgress = false;
 let currentUserName = "You";
 let userPreferences = { name: "", about: "", instructions: "" };
@@ -765,8 +769,43 @@ function updateSidebarAccount(user) {
 function getTimeAwareGreeting() {
     const hour = new Date().getHours();
     const greetingName = currentUserName && currentUserName !== "You" ? currentUserName : "";
-    if (hour >= 19 || hour < 5) return "Hello, night owl";
-    return greetingName ? "Hello, " + greetingName : "Hello";
+    const variants = hour >= 5 && hour < 12
+        ? [
+            name => name ? `Good morning, ${name}` : "Good morning",
+            name => name ? `Ready for a fresh start, ${name}?` : "Ready for a fresh start?",
+            name => name ? `What shall we explore, ${name}?` : "What shall we explore?",
+            name => name ? `Your next idea starts here, ${name}.` : "Your next idea starts here."
+        ]
+        : hour >= 12 && hour < 17
+            ? [
+                name => name ? `Good afternoon, ${name}` : "Good afternoon",
+                name => name ? `What’s on your mind, ${name}?` : "What’s on your mind?",
+                name => name ? `Ready when you are, ${name}.` : "Ready when you are.",
+                name => name ? `Let’s explore an idea, ${name}.` : "Let’s explore an idea."
+            ]
+            : hour >= 17 && hour < 21
+                ? [
+                    name => name ? `Good evening, ${name}` : "Good evening",
+                    name => name ? `How can I help you unwind, ${name}?` : "How can I help you unwind?",
+                    name => name ? `What would you like to figure out, ${name}?` : "What would you like to figure out?",
+                    name => name ? `A fresh idea, ${name}?` : "A fresh idea?"
+                ]
+                : [
+                    name => name ? `Hello, night owl ${name}` : "Hello, night owl",
+                    name => name ? `Still up thinking, ${name}?` : "Still up thinking?",
+                    name => name ? `What are we exploring tonight, ${name}?` : "What are we exploring tonight?",
+                    name => name ? `Here for a quiet idea, ${name}.` : "Here for a quiet idea."
+                ];
+    const greeting = variants[greetingRotationIndex % variants.length];
+    greetingRotationIndex += 1;
+    return greeting(greetingName);
+}
+
+function refreshHomeGreeting() {
+    if (document.visibilityState === "hidden" || !activeChatId) return;
+    if ((messagesByChatId.get(activeChatId) || []).length) return;
+    const greeting = chat?.querySelector(".empty-chat-state strong");
+    if (greeting) greeting.textContent = getTimeAwareGreeting();
 }
 
 function closeSidebar() {
@@ -1738,6 +1777,12 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     let messageReferences = [];
 
     try {
+        if (!appCheck) {
+            const error = new Error("Firebase App Check could not be initialized.");
+            error.code = "app-check/not-initialized";
+            throw error;
+        }
+        await getFirebaseAppCheckToken(appCheck);
         messageReferences = persistentIds.flatMap(chatId =>
             (messagesForDeletedChats.get(chatId) || [])
                 .filter(message => typeof message.id === "string" && message.id)
@@ -2602,12 +2647,15 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 window.addEventListener("focus", () => {
+    refreshHomeGreeting();
     refreshDailyUsage();
     if (currentUserId) {
         if (chatHistoryLoadIssue) void ensureChatHistoryLoaded(currentUserId);
         void retryPendingChatWrites(currentUserId);
     }
 });
+window.setInterval(refreshHomeGreeting, 60_000);
+document.addEventListener("visibilitychange", refreshHomeGreeting);
 window.addEventListener("online", () => {
     if (currentUserId) void retryPendingChatWrites(currentUserId);
 });

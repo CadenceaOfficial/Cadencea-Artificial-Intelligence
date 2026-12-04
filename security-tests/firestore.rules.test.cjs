@@ -7,7 +7,7 @@ const {
   assertSucceeds,
   initializeTestEnvironment,
 } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, serverTimestamp, setDoc, updateDoc } = require("firebase/firestore");
+const { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } = require("firebase/firestore");
 
 const projectId = "demo-cadence-security";
 let testEnv;
@@ -83,4 +83,22 @@ test("unauthenticated clients cannot read or write user data", async () => {
 
   await assertFails(getDoc(doc(unauthenticated, "Users", "alice")));
   await assertFails(setDoc(doc(unauthenticated, "Users", "alice"), profileData()));
+});
+
+test("users can delete their own chats but not another user's chats", async () => {
+  const alice = testEnv.authenticatedContext("alice").firestore();
+  const bob = testEnv.authenticatedContext("bob").firestore();
+  const aliceChat = doc(alice, "Users", "alice", "Chats", "chat-to-delete");
+  const chatData = {
+    text: "A saved message",
+    sender: "user",
+    time: serverTimestamp(),
+  };
+
+  await assertSucceeds(setDoc(aliceChat, chatData));
+  await assertSucceeds(deleteDoc(aliceChat));
+
+  const protectedChat = doc(alice, "Users", "alice", "Chats", "protected-chat");
+  await assertSucceeds(setDoc(protectedChat, chatData));
+  await assertFails(deleteDoc(doc(bob, "Users", "alice", "Chats", "protected-chat")));
 });
