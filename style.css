@@ -2701,6 +2701,94 @@ footer {
     .android-update-install { margin-left: auto; }
 }
 
+/* Compact controls and type on the installed Android app only. */
+html.capacitor-android body,
+html.capacitor-android body:not(.dark),
+html.capacitor-android body.dark {
+    font-size: 15px !important;
+    line-height: 1.5 !important;
+}
+
+html.capacitor-android button,
+html.capacitor-android body:not(.dark) button,
+html.capacitor-android body.dark button {
+    font-size: 13px !important;
+}
+
+html.capacitor-android input,
+html.capacitor-android textarea,
+html.capacitor-android select {
+    font-size: 14px !important;
+}
+
+html.capacitor-android .app > header {
+    height: 60px !important;
+    min-height: 60px !important;
+    flex: 0 0 60px !important;
+    gap: 9px;
+    padding-inline: 14px !important;
+}
+
+html.capacitor-android .app > header .brand h1 { font-size: 20px !important; }
+html.capacitor-android .app > header .brand p { font-size: 11px !important; }
+html.capacitor-android .header-login-button { min-height: 36px; padding-inline: 12px; }
+
+html.capacitor-android .google-login-status {
+    margin: 0;
+    padding: 3px 12px 0;
+    color: var(--ui-secondary) !important;
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+    text-align: right;
+}
+
+html.capacitor-android .google-login-status[hidden] { display: none !important; }
+html.capacitor-android #chat .empty-chat-state strong { font-size: clamp(34px, 10vw, 52px) !important; }
+html.capacitor-android #chat .empty-chat-state p { font-size: 15px !important; }
+html.capacitor-android #chat .message-content { font-size: 15px !important; line-height: 1.55 !important; }
+html.capacitor-android h2 { font-size: 29px !important; }
+html.capacitor-android h3 { font-size: 20px !important; }
+
+html.capacitor-android .sidebar .sidebar-content { gap: 10px; padding: 16px 10px 10px !important; }
+html.capacitor-android .sidebar .sidebar-new-chat { min-height: 40px; padding-inline: 10px; }
+html.capacitor-android .sidebar-search { min-height: 38px; }
+html.capacitor-android .sidebar-search input,
+html.capacitor-android .chat-list-item,
+html.capacitor-android .profile-menu-action { font-size: 13px !important; }
+html.capacitor-android .sidebar .sidebar-section-heading,
+html.capacitor-android .sidebar .sidebar-usage-note,
+html.capacitor-android .sidebar .sidebar-usage-heading > span,
+html.capacitor-android .sidebar .sidebar-daily-usage span { font-size: 12px !important; }
+
+html.capacitor-android .profile-menu .sidebar-settings-panel input,
+html.capacitor-android .profile-menu .sidebar-settings-panel textarea { font-size: 13px !important; }
+html.capacitor-android .profile-menu .sidebar-settings-panel textarea { min-height: 66px; }
+html.capacitor-android .profile-menu .sidebar-settings-panel label { font-size: 13px !important; }
+
+html.capacitor-android .app > footer {
+    padding: 7px 12px max(14px, env(safe-area-inset-bottom)) !important;
+}
+
+html.capacitor-android .app > footer .login-notice { margin-bottom: 6px; font-size: 13px !important; }
+html.capacitor-android .app > footer .login-notice button { min-height: 28px; padding: 2px 8px; font-size: 13px !important; }
+html.capacitor-android .app > footer .input-container { min-height: 58px; padding: 7px 9px; gap: 7px; border-radius: 14px !important; }
+html.capacitor-android .app > footer #prompt,
+html.capacitor-android .app > footer #prompt:focus { min-height: 38px; padding: 8px 5px; font-size: 15px !important; line-height: 1.5 !important; }
+html.capacitor-android .app > footer #attach,
+html.capacitor-android .app > footer #stopResponse { width: 38px !important; height: 38px !important; }
+html.capacitor-android .app > footer #send { width: 40px !important; height: 40px !important; flex-basis: 40px; }
+html.capacitor-android #chat .message-actions button { min-width: 32px; min-height: 32px; padding-inline: 8px; }
+html.capacitor-android .android-update-banner { gap: 8px; margin: 8px 12px 0; padding: 9px 10px; }
+html.capacitor-android .android-update-copy strong { font-size: 13px; }
+html.capacitor-android .android-update-copy span { font-size: 11px; }
+
+@media (max-width: 760px) {
+    html.capacitor-android .app > header { padding-inline: 10px !important; }
+    html.capacitor-android .sidebar .sidebar-content { padding-top: 52px !important; }
+    html.capacitor-android .sidebar-collapse-toggle { width: 36px; height: 36px; }
+    html.capacitor-android .app > footer { padding-inline: 10px !important; }
+}
+
 /* Calm, glowing composer */
 .input-container {
     position: relative;

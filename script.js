@@ -89,6 +89,7 @@ const customInstructionsInput = document.getElementById("customInstructions");
 const saveUserSettingsButton = document.getElementById("saveUserSettings");
 
 const googleLogin = document.getElementById("googleLogin");
+const googleLoginStatus = document.getElementById("googleLoginStatus");
 const loginNotice = document.getElementById("loginNotice");
 const loginPromptButton = document.getElementById("loginPromptButton");
 
@@ -119,6 +120,7 @@ const documentUpload = document.getElementById("documentUpload");
 // =======================================
 
 let currentUserId = null;
+let googleLoginInProgress = false;
 let currentUserName = "You";
 let userPreferences = { name: "", about: "", instructions: "" };
 let selectedImage = null;
@@ -2089,10 +2091,21 @@ async function signInWithGoogleAccountChooser() {
     let user;
     if (window.Capacitor?.getPlatform?.() === "android") {
         const firebaseAuthentication = window.Capacitor.registerPlugin("FirebaseAuthentication");
-        const nativeResult = await firebaseAuthentication.signInWithGoogle({
-            skipNativeAuth: true,
-            useCredentialManager: true
-        });
+        let nativeResult;
+        try {
+            nativeResult = await firebaseAuthentication.signInWithGoogle({
+                skipNativeAuth: true,
+                useCredentialManager: true
+            });
+        } catch (credentialManagerError) {
+            if (isGoogleSignInCancelled(credentialManagerError)) throw credentialManagerError;
+            console.warn("Google Credential Manager did not start; trying the Android Google sign-in screen.", credentialManagerError);
+            setGoogleLoginStatus("Opening Google’s sign-in screen…");
+            nativeResult = await firebaseAuthentication.signInWithGoogle({
+                skipNativeAuth: true,
+                useCredentialManager: false
+            });
+        }
         const idToken = nativeResult.credential?.idToken;
         if (!idToken) throw new Error("Google sign-in did not return an ID token.");
         const credential = GoogleAuthProvider.credential(idToken);
@@ -2116,12 +2129,44 @@ async function signInWithGoogleAccountChooser() {
     console.log("Google Login Successful.");
 }
 
+function isGoogleSignInCancelled(error) {
+    const description = `${error?.code || ""} ${error?.message || error || ""}`.toLowerCase();
+    return /cancel|cancelled|canceled|dismissed/.test(description);
+}
+
+function setGoogleLoginStatus(message) {
+    if (!googleLoginStatus) return;
+    googleLoginStatus.textContent = message;
+    googleLoginStatus.hidden = !message;
+}
+
 async function handleGoogleLogin() {
+    if (googleLoginInProgress) return;
+    googleLoginInProgress = true;
+    const loginButtons = [googleLogin, loginPromptButton, switchAccountButton].filter(Boolean);
+    const previousLabels = new Map(loginButtons.map(button => [button, button.textContent]));
+    loginButtons.forEach(button => { button.disabled = true; });
+    if (googleLogin && !googleLogin.hidden) googleLogin.textContent = "Opening…";
+    if (window.Capacitor?.getPlatform?.() === "android") {
+        setGoogleLoginStatus("Opening Google’s account picker…");
+    }
+
     try {
         await signInWithGoogleAccountChooser();
     } catch (error) {
         console.error("Google Login Error:", error);
-        addMessage("Google login failed. Please try again.", "ai");
+        if (isGoogleSignInCancelled(error)) {
+            setGoogleLoginStatus("Google sign-in was closed. Tap Sign in to try again.");
+        } else {
+            setGoogleLoginStatus("Google sign-in could not open. Check your connection and Google Play services, then try again.");
+            addMessage("Google sign-in could not open. Please check your connection and try again.", "ai");
+        }
+    } finally {
+        googleLoginInProgress = false;
+        loginButtons.forEach(button => {
+            button.disabled = false;
+            button.textContent = previousLabels.get(button);
+        });
     }
 }
 
@@ -2141,6 +2186,8 @@ themeToggle?.addEventListener("click", () => {
 // =======================================
 
 onAuthStateChanged(auth, async (user) => {
+
+    if (user) setGoogleLoginStatus("");
 
     if (!user) {
 
