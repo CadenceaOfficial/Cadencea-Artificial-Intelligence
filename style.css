@@ -7122,3 +7122,86 @@ html body .app .report-dialog #reportDetails { font-size: 12px !important; }
 @media (max-width: 760px) {
     .sidebar .sidebar-content { padding-top: 14px !important; }
 }
+
+
+/* 1.6.3: center the composer controls and make attachment feedback readable. */
+.app > footer .input-container {
+    align-items: center !important;
+}
+.app > footer .attachment-wrapper,
+.app > footer #attach {
+    align-self: center !important;
+}
+.app > footer #attach {
+    display: grid !important;
+    place-items: center !important;
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    padding: 0 !important;
+}
+.app > footer #attach img {
+    display: block;
+    width: 19px;
+    height: 19px;
+    margin: 0;
+    object-fit: contain;
+}
+.app > footer #prompt,
+.app > footer #prompt:focus,
+.app > footer #prompt:focus-visible {
+    align-self: center !important;
+    padding-block: 9px !important;
+    font-family: "Saira", Arial, sans-serif !important;
+    font-size: 12px !important;
+}
+.app > footer #prompt::placeholder,
+.app > footer #prompt::-webkit-input-placeholder {
+    font-family: "Saira", Arial, sans-serif !important;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+    letter-spacing: .01em;
+}
+body:not(.dark) .app > footer #prompt::placeholder,
+body:not(.dark) .app > footer #prompt::-webkit-input-placeholder {
+    color: #101010 !important;
+    -webkit-text-fill-color: #101010 !important;
+}
+body.dark .app > footer #prompt::placeholder,
+body.dark .app > footer #prompt::-webkit-input-placeholder {
+    color: #ededed !important;
+    -webkit-text-fill-color: #ededed !important;
+}
+.app > footer #send,
+.app > footer #stopResponse {
+    align-self: flex-end !important;
+}
+.document-preview-name {
+    align-self: center;
+    font-family: "Saira", Arial, sans-serif !important;
+    font-size: 10px !important;
+    font-weight: 500 !important;
+}
+body:not(.dark) .document-preview-name { color: #292929 !important; }
+body.dark .document-preview-name { color: #f1f1f1 !important; }
+
+html body.dark .app > header .header-right button#temporaryChatToggle.is-selected,
+html body.dark .app > header .header-right button#temporaryChatToggle.is-selected:hover,
+html body:not(.dark) .app > header .header-right button#temporaryChatToggle.is-selected,
+html body:not(.dark) .app > header .header-right button#temporaryChatToggle.is-selected:hover {
+    background: var(--ui-hover) !important;
+    border-color: var(--ui-secondary) !important;
+    box-shadow: inset 0 0 0 1px var(--ui-secondary) !important;
+}
+.chat-sync-status {
+    margin: 5px 10px 8px;
+    padding: 8px 10px;
+    border: 1px solid rgba(204, 128, 50, .35);
+    border-radius: 9px;
+    background: rgba(204, 128, 50, .09);
+    color: #79501f;
+    font-size: 10px;
+    line-height: 1.4;
+}
+body.dark .chat-sync-status { color: #f0c78f; }
+.chat-sync-status[hidden] { display: none !important; }

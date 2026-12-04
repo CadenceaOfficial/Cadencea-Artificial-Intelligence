@@ -60,7 +60,7 @@ const temporaryChatToggle = document.getElementById("temporaryChatToggle");
 const sidebarProfileToggle = document.getElementById("sidebarProfileToggle");
 const profileMenu = document.getElementById("profileMenu");
 const activeChatHeading = document.getElementById("activeChatHeading");
-const brandByline = document.getElementById("brandByline");
+const chatSyncStatus = document.getElementById("chatSyncStatus");
 const sidebarAvatar = document.getElementById("sidebarAvatar");
 const sidebarAvatarFallback = document.getElementById("sidebarAvatarFallback");
 const sidebarUserName = document.getElementById("sidebarUserName");
@@ -153,6 +153,7 @@ let sendWaveTimer = null;
 const messagesByChatId = new Map();
 const temporaryChatIds = new Set();
 const startedConversationChatIds = new Set();
+const pendingChatWrites = new Map();
 const DEVICE_IMAGE_DB_NAME = "cadei-device-images";
 const DEVICE_IMAGE_DB_VERSION = 1;
 const DEVICE_IMAGE_STORE_NAME = "images";
@@ -204,12 +205,13 @@ function updateTemporaryChatToggle() {
         && (messagesByChatId.get(activeChatId) || []).length === 0
         && !startedConversationChatIds.has(activeChatId);
     const selected = isTemporaryChat();
-    const hasTypedText = Boolean(input?.value.trim());
-    temporaryChatToggle.hidden = !emptyChat || (hasTypedText && !selected);
+    temporaryChatToggle.hidden = !emptyChat;
     temporaryChatToggle.classList.toggle("is-selected", selected);
     temporaryChatToggle.setAttribute("aria-pressed", String(selected));
-    temporaryChatToggle.setAttribute("aria-label", selected ? "Temporary chat is on" : "Start a temporary chat");
+    temporaryChatToggle.setAttribute("aria-label", selected ? "Temporary chat is on. Tap to turn it off" : "Start a temporary chat");
     temporaryChatToggle.title = selected ? "Temporary chat is on" : "Temporary chat";
+    const label = temporaryChatToggle.querySelector("span");
+    if (label) label.textContent = selected ? "Temporary on" : "Temporary";
 }
 
 function resizePrompt() {
@@ -1255,7 +1257,6 @@ function updateActiveChatHeading() {
     const heading = hasTopic ? activeSession.title : "Cadei";
 
     if (activeChatHeading) activeChatHeading.textContent = heading;
-    if (brandByline) brandByline.hidden = hasTopic;
     document.title = hasTopic ? `${heading} · Cadei` : "Cadei";
     updateTemporaryChatToggle();
 }
@@ -1708,6 +1709,11 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     if (!skipConfirmation && !window.confirm(`Delete ${chatCountLabel}? Their messages can't be recovered.`)) return;
 
     const userId = currentUserId;
+    const deletedChatIds = new Set(chatIds);
+    for (const [messageId, write] of pendingChatWrites) {
+        if (deletedChatIds.has(write.chatId)) pendingChatWrites.delete(messageId);
+    }
+    updateChatSyncStatus();
     const temporaryIds = chatIds.filter(chatId => isTemporaryChat(chatId));
     const persistentIds = chatIds.filter(chatId => !isTemporaryChat(chatId));
     const activeChatWasDeleted = chatIds.includes(activeChatId);
@@ -1861,10 +1867,6 @@ function openChat(chatId) {
         heading.textContent = getTimeAwareGreeting();
         emptyState.appendChild(heading);
 
-        const prompt = document.createElement("p");
-        prompt.textContent = "A good day to explore an idea, get an answer, or make something useful. I’m here to help you think, write, learn, or get things done.";
-        emptyState.appendChild(prompt);
-
         chat.appendChild(emptyState);
     } else {
         messages.slice(-200).forEach(appendHistoryMessage);
@@ -2010,12 +2012,49 @@ function chatMemoryFor(chatId, currentPrompt = "") {
     return `${memoryHeader}\n\n${memorySections.join("\n\n")}`.slice(0, MAX_CHAT_MEMORY_CHARS);
 }
 
+function updateChatSyncStatus() {
+    if (!chatSyncStatus) return;
+    const hasPendingWrites = currentUserId
+        && [...pendingChatWrites.values()].some(write => write.userId === currentUserId);
+    chatSyncStatus.textContent = hasPendingWrites
+        ? "A chat could not sync to your account yet. It is still visible in this sidebar on this device."
+        : "";
+    chatSyncStatus.hidden = !hasPendingWrites;
+}
+
+async function retryPendingChatWrites(userId = currentUserId) {
+    if (!userId || userId !== currentUserId) return;
+
+    for (const [messageId, write] of pendingChatWrites) {
+        if (write.userId !== userId) continue;
+        try {
+            await setDoc(doc(db, "Users", userId, "Chats", messageId), {
+                text: write.text,
+                sender: write.sender,
+                time: serverTimestamp()
+            });
+            if (pendingChatWrites.get(messageId) === write) pendingChatWrites.delete(messageId);
+            const messages = messagesByChatId.get(write.chatId) || [];
+            if (!messages.some(message => message.id === messageId)) {
+                messages.push({ id: messageId, text: write.text, sender: write.sender, time: Date.now() });
+                messagesByChatId.set(write.chatId, messages);
+                refreshChatSessions();
+                renderChatList();
+            }
+        } catch (error) {
+            console.warn("A saved chat is still waiting to sync.", error);
+        }
+    }
+
+    updateChatSyncStatus();
+}
+
 async function saveMessage(text, sender, chatId = activeChatId) {
     if (!text || !chatId) return null;
 
     if (!currentUserId || isTemporaryChat(chatId)) {
         const messages = messagesByChatId.get(chatId) || [];
-        const messageId = `${chatId}${CHAT_MESSAGE_MARKER}guest-${crypto.randomUUID()}`;
+        const messageId = chatId + CHAT_MESSAGE_MARKER + "guest-" + crypto.randomUUID();
         messages.push({ id: messageId, text, sender, time: Date.now() });
         messagesByChatId.set(chatId, messages);
         refreshChatSessions();
@@ -2023,35 +2062,36 @@ async function saveMessage(text, sender, chatId = activeChatId) {
         return messageId;
     }
 
+    const userId = currentUserId;
+    const messageId = chatId + CHAT_MESSAGE_MARKER + crypto.randomUUID();
+    const savedAt = Date.now();
+    const localMessage = { id: messageId, text, sender, time: savedAt };
+    const messages = messagesByChatId.get(chatId) || [];
+    messages.push(localMessage);
+    messagesByChatId.set(chatId, messages);
+    refreshChatSessions();
+    renderChatList();
+
+    const pendingWrite = { userId, chatId, text, sender };
+    pendingChatWrites.set(messageId, pendingWrite);
     try {
-        const messageId = `${chatId}${CHAT_MESSAGE_MARKER}${crypto.randomUUID()}`;
-        const messageRef = doc(
-            db,
-            "Users",
-            currentUserId,
-            "Chats",
-            messageId
+        await setDoc(
+            doc(db, "Users", userId, "Chats", messageId),
+            {
+                text,
+                sender,
+                time: serverTimestamp()
+            }
         );
-        const savedAt = Date.now();
-
-        await setDoc(messageRef, {
-            text,
-            sender,
-            time: serverTimestamp()
-        });
-
-        const messages = messagesByChatId.get(chatId) || [];
-        messages.push({ id: messageRef.id, text, sender, time: savedAt });
-        messagesByChatId.set(chatId, messages);
-        refreshChatSessions();
-        renderChatList();
-
+        if (pendingChatWrites.get(messageId) === pendingWrite) pendingChatWrites.delete(messageId);
+        updateChatSyncStatus();
         console.log("Firebase: Message saved.");
-        return messageRef.id;
     } catch (error) {
         console.error("Firebase Save Error:", error);
-        return null;
+        updateChatSyncStatus();
     }
+
+    return messageId;
 }
 
 
@@ -2291,8 +2331,12 @@ switchAccountButton?.addEventListener("click", handleGoogleLogin);
 saveUserSettingsButton?.addEventListener("click", saveUserPreferences);
 input?.addEventListener("input", resizePrompt);
 window.addEventListener("resize", resizePrompt);
+window.addEventListener("online", () => {
+    if (currentUserId) void retryPendingChatWrites(currentUserId);
+});
 temporaryChatToggle?.addEventListener("click", () => {
-    if (!activeChatId || (messagesByChatId.get(activeChatId) || []).length) return;
+    if (!activeChatId || startedConversationChatIds.has(activeChatId)
+        || (messagesByChatId.get(activeChatId) || []).length) return;
     if (isTemporaryChat()) temporaryChatIds.delete(activeChatId);
     else temporaryChatIds.add(activeChatId);
     updateTemporaryChatToggle();
@@ -2326,6 +2370,7 @@ onAuthStateChanged(auth, async (user) => {
             stopResponseButton.hidden = true;
         }
         currentUserId = null;
+        updateChatSyncStatus();
         chatHistoryReady = false;
         loadedChatHistoryFor = null;
         chatHistoryLoadPromise = null;
@@ -2371,6 +2416,7 @@ onAuthStateChanged(auth, async (user) => {
     updateSidebarAccount(user);
 
     await ensureChatHistoryLoaded(user.uid);
+    void retryPendingChatWrites(user.uid);
     await refreshDailyUsage();
 
 });

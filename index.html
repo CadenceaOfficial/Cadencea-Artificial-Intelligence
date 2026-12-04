@@ -24,7 +24,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css?v=38">
+    <link rel="stylesheet" href="style.css?v=39">
 
     <!-- KaTeX -->
     <link rel="stylesheet"
@@ -76,6 +76,7 @@
                 </button>
             </div>
             <div class="chat-list" id="chatList" aria-label="Your chats"></div>
+            <p id="chatSyncStatus" class="chat-sync-status" role="status" aria-live="polite" hidden></p>
 
             <section class="sidebar-usage" aria-label="Chat storage and daily upload usage">
                 <div class="sidebar-usage-heading">
@@ -163,7 +164,6 @@
 
                 <div class="brand">
                     <h1 id="activeChatHeading">Cadei</h1>
-                    <p id="brandByline">by Shourya Sinha</p>
                 </div>
 
             </div>
@@ -387,9 +387,9 @@
 
 
     <!-- Application Script -->
-    <script defer src="./pwa.js?v=38"></script>
-    <script type="module" src="script.js?v=38"></script>
-    <script type="module" src="android-updates.js?v=38"></script>
+    <script defer src="./pwa.js?v=39"></script>
+    <script type="module" src="script.js?v=39"></script>
+    <script type="module" src="android-updates.js?v=39"></script>
 
 </body>
 
