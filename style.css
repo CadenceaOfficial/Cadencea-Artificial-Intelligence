@@ -6445,7 +6445,17 @@ body.dark .app > footer {
     color: #fff !important;
 }
 
-.app > footer .footer-note { color: var(--ui-secondary) !important; font-size: 14px !important; }
+.app > footer .footer-note {
+    width: 100%;
+    margin: 7px auto 0;
+    overflow: hidden;
+    color: var(--ui-secondary) !important;
+    font-size: clamp(8px, 2.5vw, 10px) !important;
+    line-height: 1.25 !important;
+    text-align: center;
+    text-overflow: clip;
+    white-space: nowrap;
+}
 
 .task-suggestion-banner,
 .image-gen-loading,
@@ -6479,3 +6489,138 @@ body.dark .app > footer {
     body:not(.dark) .app > footer,
     body.dark .app > footer { padding-inline: 12px !important; }
 }
+
+/* Dark mode is the default; the profile menu toggle can switch to white mode. */
+body.dark {
+    --ui-bg: #20201f;
+    --ui-surface: #262625;
+    --ui-primary: #f4f4f2;
+    --ui-secondary: #b2b2ae;
+    --ui-border: #3a3a38;
+    --ui-hover: #2d2d2b;
+    --ui-button: #d97757;
+    --ui-button-text: #ffffff;
+    --ui-shadow: 0 1px 3px rgba(0, 0, 0, .28);
+    --bg: #20201f;
+    --surface: #262625;
+    --surface-2: #2d2d2b;
+    --surface-3: #383836;
+    --text: #f4f4f2;
+    --text-light: #b2b2ae;
+    --border: #3a3a38;
+    --accent: #d97757;
+    --accent2: #d97757;
+    --assistant: transparent;
+    --user: #2d2d2b;
+    --dash-bg: #20201f;
+    --dash-surface: #262625;
+    --dash-sidebar: #20201f;
+    --dash-subtle: #2d2d2b;
+    --dash-text: #f4f4f2;
+    --dash-muted: #b2b2ae;
+    --dash-border: #3a3a38;
+    --dash-user: #2d2d2b;
+    --dash-accent: #d97757;
+    --dash-accent-soft: rgba(217, 119, 87, .14);
+    background: var(--ui-bg) !important;
+    color: var(--ui-primary) !important;
+    color-scheme: dark !important;
+}
+
+body.dark .app,
+body.dark .sidebar.sidebar,
+body.dark .sidebar.sidebar.is-open,
+body.dark .sidebar.sidebar:hover,
+body.dark .sidebar.sidebar:focus-within,
+body.dark .app > header,
+body.dark .app > footer,
+body.dark #chat {
+    background: var(--ui-bg) !important;
+    color: var(--ui-primary) !important;
+}
+
+body.dark .sidebar.sidebar { border-right-color: var(--ui-border) !important; }
+
+body.dark .sidebar-search,
+body.dark .sidebar .sidebar-usage,
+body.dark .profile-menu,
+body.dark .profile-menu .sidebar-settings-panel,
+body.dark .task-suggestion-banner,
+body.dark .report-dialog,
+body.dark .image-gen-loading,
+body.dark .app > footer .input-container {
+    border-color: var(--ui-border) !important;
+    background: var(--ui-surface) !important;
+    color: var(--ui-primary) !important;
+}
+
+body.dark #chat .message.user {
+    border-color: var(--ui-border) !important;
+    background: var(--ui-hover) !important;
+    color: var(--ui-primary) !important;
+}
+
+body.dark .sidebar .chat-list-item:hover,
+body.dark .sidebar .chat-list-item.active,
+body.dark .sidebar .chat-list-item.selected {
+    background: var(--ui-hover) !important;
+    color: var(--ui-primary) !important;
+}
+
+body.dark .sidebar .sidebar-usage-heading strong,
+body.dark .sidebar .sidebar-usage-heading > span,
+body.dark .sidebar .sidebar-usage-note,
+body.dark .sidebar-profile-toggle .sidebar-account-copy strong,
+body.dark .sidebar-profile-toggle .sidebar-account-copy span,
+body.dark .app > footer .footer-note,
+body.dark .app > footer .login-notice,
+body.dark .app > header .brand p {
+    color: var(--ui-secondary) !important;
+}
+
+body.dark .sidebar .sidebar-daily-usage span {
+    border-color: var(--ui-border) !important;
+    background: var(--ui-surface) !important;
+    color: var(--ui-secondary) !important;
+}
+
+body.dark .profile-menu .sidebar-settings-panel input,
+body.dark .profile-menu .sidebar-settings-panel textarea,
+body.dark .sidebar-search input {
+    border-color: var(--ui-border) !important;
+    background: var(--ui-bg) !important;
+    color: var(--ui-primary) !important;
+}
+
+body.dark .profile-menu .sidebar-settings-panel label,
+body.dark .profile-menu #userSettingsGuestNote,
+body.dark .profile-menu .install-app-help,
+body.dark .profile-menu .user-settings-storage-note {
+    color: var(--ui-secondary) !important;
+}
+
+body.dark .sidebar .sidebar-storage-bar > span,
+body.dark .image-gen-progress-fill {
+    background: var(--ui-button) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+}
+
+body.dark .app > footer #send.voice-recording {
+    border: 1px solid var(--ui-button) !important;
+    background: var(--ui-button) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+}
+
+body.dark .image-gen-loading {
+    background-image: none !important;
+    box-shadow: var(--ui-shadow) !important;
+}
+
+body.dark .image-gen-loading::before { display: none !important; }
+body.dark .image-gen-percent,
+body.dark .image-gen-loading .image-gen-loading-copy,
+body.dark .image-gen-progress-note { color: var(--ui-primary) !important; text-shadow: none !important; }
+body.dark .image-gen-progress { border-color: var(--ui-border) !important; background: var(--ui-hover) !important; }
+body.dark .sidebar-drawer-close { background: var(--ui-hover) !important; color: var(--ui-primary) !important; }

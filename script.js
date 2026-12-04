@@ -76,6 +76,7 @@ const settingsButton = document.getElementById("settingsButton");
 const settingsPanel = document.getElementById("settingsPanel");
 const logoutButton = document.getElementById("logoutButton");
 const switchAccountButton = document.getElementById("switchAccountButton");
+const themeToggle = document.getElementById("themeToggle");
 const userSettingsFields = document.getElementById("userSettingsFields");
 const userSettingsGuestNote = document.getElementById("userSettingsGuestNote");
 const profileNameInput = document.getElementById("profileName");
@@ -158,9 +159,32 @@ const CHAT_REOPEN_GRACE_MS = 60_000;
 const pageNavigationType = window.performance?.getEntriesByType?.("navigation")?.[0]?.type || "navigate";
 const MOBILE_TABLET_MEDIA_QUERY = "(max-width: 1024px), (hover: none) and (pointer: coarse)";
 const SIDEBAR_MOBILE_QUERY = "(max-width: 760px)";
+const THEME_STORAGE_KEY = "cadei.color-theme.v2";
 
-document.body.classList.remove("dark");
-document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#FFFFFF");
+function applyColorTheme(theme, savePreference = false) {
+    const isDark = theme !== "light";
+    document.body.classList.toggle("dark", isDark);
+    if (themeToggle) {
+        themeToggle.innerHTML = `<span aria-hidden="true">${isDark ? "☼" : "◐"}</span> Switch to ${isDark ? "light" : "dark"} mode`;
+        themeToggle.setAttribute("aria-pressed", String(isDark));
+    }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", isDark ? "#20201F" : "#FFFFFF");
+    if (savePreference) {
+        try {
+            localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
+        } catch (error) {
+            console.warn("Theme preference could not be saved on this device.");
+        }
+    }
+}
+
+let savedTheme = null;
+try {
+    savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+} catch (error) {
+    savedTheme = null;
+}
+applyColorTheme(savedTheme === "light" ? "light" : "dark");
 
 function formatBytes(value) {
     if (value < 1) return "0 B";
@@ -1725,6 +1749,9 @@ switchAccountButton?.addEventListener("click", handleGoogleLogin);
 saveUserSettingsButton?.addEventListener("click", saveUserPreferences);
 sidebarProfileToggle?.addEventListener("click", toggleProfileMenu);
 chatSearchInput?.addEventListener("input", renderChatList);
+themeToggle?.addEventListener("click", () => {
+    applyColorTheme(document.body.classList.contains("dark") ? "light" : "dark", true);
+});
 
 
 // =======================================
