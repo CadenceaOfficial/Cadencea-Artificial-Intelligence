@@ -107,7 +107,7 @@ describe("Worker request protections", () => {
 
 		expect(response.status).toBe(200);
 		expect(response.headers.get("Access-Control-Allow-Origin")).toBe(APP_ORIGIN);
-		expect((await response.json()).usage.limits).toMatchObject({ images: 2, documents: 2 });
+		expect((await response.json()).usage.limits).toMatchObject({ requests: 50, images: 2, documents: 2 });
 	});
 
 	it("rejects an expired Firebase token without fetching signing keys", async () => {
@@ -169,6 +169,21 @@ describe("Worker request protections", () => {
 });
 
 describe("atomic daily usage quota", () => {
+	it("caps paid AI requests at 50 per account or guest network each day", async () => {
+		const userId = `daily-request-test-${crypto.randomUUID()}`;
+		const limiter = env.LIMITER.get(env.LIMITER.idFromName(userId));
+		const reserve = () => limiter.fetch("https://usage-limiter.internal/v1/quota", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ action: "reserve", bucket: "requests", day: "2026-11-28" }),
+		});
+
+		const results = await Promise.all(Array.from({ length: 70 }, reserve));
+		const reservations = await Promise.all(results.map((response) => response.json()));
+		expect(reservations.filter((result) => result.allowed)).toHaveLength(50);
+		expect(reservations.filter((result) => !result.allowed)).toHaveLength(20);
+	});
+
 	it("enforces the limit under concurrent requests and releases failed reservations", async () => {
 		const userId = `test-user-${crypto.randomUUID()}`;
 		const day = "2026-11-28";

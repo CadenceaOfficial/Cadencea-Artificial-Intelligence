@@ -1,12 +1,12 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 
-import { getFirestore } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 import {
     CustomProvider,
     initializeAppCheck,
     ReCaptchaEnterpriseProvider
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js";
 import { getCapacitorPlugin } from "./android-capacitor.mjs";
 
 import { 
@@ -14,7 +14,7 @@ import {
     GoogleAuthProvider,
     indexedDBLocalPersistence,
     initializeAuth
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 // Your Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyDOHTdr-oFbWLs6nPPv-35hxuxBM4B9fxg",
@@ -30,7 +30,7 @@ const app = initializeApp(firebaseConfig);
 
 // Use native Play Integrity attestation in Capacitor. The website uses the
 // reCAPTCHA key, which is restricted to the live website host and cannot verify
-// the Android WebView origin (capacitor://localhost).
+// the Android WebView origin (https://localhost).
 const isNativeCapacitor = window.Capacitor?.isNativePlatform?.() === true
   || ["android", "ios"].includes(window.Capacitor?.getPlatform?.());
 let appCheck = null;

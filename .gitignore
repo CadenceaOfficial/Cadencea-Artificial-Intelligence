@@ -65,6 +65,18 @@ www/
 
 # dotenv environment variables file
 .env
+.env.*
+!.env.example
+/.dev.vars*
+*.pem
+*.key
+*.p12
+*.p8
+*.jks
+*.keystore
+.npmrc
+google-services.json
+service-account*.json
 
 # dataconnect generated files
 .dataconnect

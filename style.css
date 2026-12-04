@@ -3468,7 +3468,7 @@ body:not(.dark) textarea {
     }
 }
 
-@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+@media (max-width: 1024px), (hover: none), (pointer: coarse) {
     .sidebar {
         left: 7px;
         width: 46px;
@@ -4351,8 +4351,7 @@ body .app > footer #stopResponse img {
 }
 
 body .app > footer .footer-note,
-body .app > footer .login-notice,
-body .app > footer .login-notice button {
+body .app > footer .login-notice {
     color: #2B4C8C !important;
 }
 
@@ -6947,7 +6946,8 @@ body:not(.dark) .app > header {
     font-weight: 600;
 }
 .temporary-chat-toggle[hidden] { display: none !important; }
-.temporary-chat-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.temporary-chat-toggle img { display: block; width: 17px; height: 17px; flex: 0 0 17px; }
+body.dark .temporary-chat-toggle img { filter: invert(1); }
 .temporary-chat-toggle.is-selected { background: var(--ui-hover); border-color: var(--ui-secondary); }
 body.dark .temporary-chat-toggle { color: #fff !important; }
 body:not(.dark) .temporary-chat-toggle { color: #111 !important; }
@@ -7472,3 +7472,62 @@ html body .chat-sync-status:not([hidden]) {
 html body .chat-sync-status:disabled { cursor: default !important; opacity: .9 !important; }
 
 html body .app > footer #stopResponse[hidden] { display: none !important; }
+
+/* Final drawer layout and readable guest prompt. Keep these after legacy
+   theme overrides so narrow and touch-first screens stay aligned. */
+html body.dark .app > footer .login-notice button,
+html body:not(.dark) .app > footer .login-notice button {
+    color: #fff !important;
+}
+
+@media (max-width: 1024px), (hover: none), (pointer: coarse) {
+    html body:not(.dark) .app,
+    html body.dark .app {
+        width: 100% !important;
+        margin-left: 0 !important;
+    }
+
+    html body .sidebar.sidebar {
+        top: 0 !important;
+        right: auto !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        width: min(290px, calc(100vw - 42px)) !important;
+        height: 100dvh !important;
+        overflow: hidden !important;
+        border-right: 1px solid var(--dash-border) !important;
+        border-radius: 0 !important;
+        background: var(--dash-sidebar) !important;
+        box-shadow: none !important;
+        transform: translateX(-102%) !important;
+    }
+
+    html body .sidebar.sidebar:not(.is-open),
+    html body .sidebar.sidebar.is-open {
+        width: min(290px, calc(100vw - 42px)) !important;
+    }
+
+    html body .sidebar.sidebar.is-open {
+        transform: translateX(0) !important;
+        box-shadow: 14px 0 48px rgba(0, 0, 0, .2) !important;
+    }
+
+    html body.mobile-sidebar-open .app::before {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        content: "";
+        background: rgba(18, 22, 28, .24);
+        backdrop-filter: blur(4px) saturate(115%);
+        -webkit-backdrop-filter: blur(4px) saturate(115%);
+        pointer-events: none;
+    }
+}
+
+html body:not(.dark) #temporaryChatToggle img {
+    filter: none !important;
+}
+
+html body.dark #temporaryChatToggle img {
+    filter: brightness(0) invert(1) !important;
+}

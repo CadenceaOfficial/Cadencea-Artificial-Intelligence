@@ -21,7 +21,8 @@
     "firebase": "^12.19.0"
   },
   "overrides": {
-    "@grpc/grpc-js": "^1.14.7"
+    "@grpc/grpc-js": "^1.14.7",
+    "tar": "^8.1.2"
   },
   "dependencies": {
     "@capacitor-firebase/app-check": "^8.7.0",

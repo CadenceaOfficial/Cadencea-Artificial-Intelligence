@@ -18,7 +18,7 @@ import {
     signInWithCredential,
     GoogleAuthProvider,
     signOut
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 
 import {
     collection,
@@ -28,9 +28,9 @@ import {
     updateDoc,
     serverTimestamp,
     getDocs
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
-import { getToken as getFirebaseAppCheckToken } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
+import { getToken as getFirebaseAppCheckToken } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js";
 
 
 // =======================================
@@ -74,6 +74,7 @@ const chatList = document.getElementById("chatList");
 const storageUsedLabel = document.getElementById("storageUsedLabel");
 const imageDailyUsage = document.getElementById("imageDailyUsage");
 const documentDailyUsage = document.getElementById("documentDailyUsage");
+const aiDailyUsage = document.getElementById("aiDailyUsage");
 const imageUploadUsageStatus = document.getElementById("imageUploadUsageStatus");
 const documentUploadUsageStatus = document.getElementById("documentUploadUsageStatus");
 const selectChatsButton = document.getElementById("selectChatsButton");
@@ -172,12 +173,12 @@ let isDeletingChats = false;
 const selectedChatIds = new Set();
 const MAX_PROMPT_LENGTH = 500_000;
 const MAX_CHAT_MEMORY_CHARS = 16_000;
-const DAILY_USAGE_LIMITS = Object.freeze({ images: 2, documents: 2 });
+const DAILY_USAGE_LIMITS = Object.freeze({ requests: 50, images: 2, documents: 2 });
 const USER_SETTINGS_KEY_PREFIX = "cadeia.user-settings.v1:";
 const LEGACY_CHAT_ID = "legacy";
 const CHAT_MESSAGE_MARKER = "--message--";
-const MOBILE_TABLET_MEDIA_QUERY = "(max-width: 1024px), (hover: none) and (pointer: coarse)";
-const SIDEBAR_MOBILE_QUERY = "(max-width: 760px)";
+const MOBILE_TABLET_MEDIA_QUERY = "(max-width: 1024px), (hover: none), (pointer: coarse)";
+const SIDEBAR_MOBILE_QUERY = MOBILE_TABLET_MEDIA_QUERY;
 const THEME_STORAGE_KEY = "cadei.color-theme.v2";
 
 function applyColorTheme(theme, savePreference = false) {
@@ -601,6 +602,12 @@ function renderDailyUsage() {
         documentDailyUsage.textContent = count("documents") !== null && count("documents") >= limits.documents
             ? "Documents limit reached"
             : formatCount("documents", "Documents");
+    }
+    if (aiDailyUsage) {
+        const used = count("requests");
+        aiDailyUsage.textContent = used !== null && used >= limits.requests
+            ? "AI limit reached"
+            : formatCount("requests", "AI requests");
     }
 
     const updateUploadStatus = (element, key, label) => {
@@ -1341,8 +1348,9 @@ async function requestChatTitle(userMessage, assistantMessage, chatId) {
         })
     });
 
-    if (!response.ok) return null;
     const result = await response.json().catch(() => null);
+    applyDailyUsage(result?.usage, currentUserId);
+    if (!response.ok) return null;
     return normalizeChatTitle(result?.title);
 }
 
@@ -3650,6 +3658,7 @@ async function transcribeVoiceBlob(blob) {
     } catch {
         throw new Error("Voice transcription returned an unreadable response.");
     }
+    applyDailyUsage(data.usage, currentUserId);
     if (!response.ok) throw new Error(data.error || "Voice transcription is temporarily unavailable.");
     return typeof data.reply === "string" ? data.reply.trim() : "";
 }
