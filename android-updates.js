@@ -1,3 +1,5 @@
+import { getCapacitorPlugin } from "./android-capacitor.mjs";
+
 const OWNER = "CadenceaOfficial";
 const REPOSITORY = "Cadencea-Artificial-Intelligence";
 const LATEST_RELEASE_URL = `https://api.github.com/repos/${OWNER}/${REPOSITORY}/releases/latest`;
@@ -66,7 +68,7 @@ function getApkAsset(release) {
 async function readLatestReleaseData() {
     const headers = { Accept: "application/vnd.github+json" };
     if (isAndroidApp) {
-        const http = capacitor.registerPlugin("CapacitorHttp");
+        const http = await getCapacitorPlugin("CapacitorHttp");
         const response = await http.get({
             url: LATEST_RELEASE_URL,
             headers: { ...headers, "User-Agent": "Cadei-Android-App" },
@@ -128,7 +130,7 @@ async function checkForUpdate({ manual = false } = {}) {
 
     try {
         if (!installedVersion) {
-            const app = capacitor.registerPlugin("App");
+            const app = await getCapacitorPlugin("App");
             const info = await app.getInfo();
             installedVersion = info.version;
         }
@@ -166,8 +168,8 @@ async function downloadAndInstallUpdate() {
 
     let progressListener;
     try {
-        const filesystem = capacitor.registerPlugin("Filesystem");
-        const fileOpener = capacitor.registerPlugin("FileOpener");
+        const filesystem = await getCapacitorPlugin("Filesystem");
+        const fileOpener = await getCapacitorPlugin("FileOpener");
         const path = "Cadei-update.apk";
         const { asset } = availableRelease;
 

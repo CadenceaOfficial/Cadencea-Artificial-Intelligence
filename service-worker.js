@@ -1,5 +1,5 @@
-const CACHE_NAME = "cadencea-ai-shell-v34";
-const ASSET_VERSION = "34";
+const CACHE_NAME = "cadencea-ai-shell-v35";
+const ASSET_VERSION = "35";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
@@ -7,6 +7,8 @@ const APP_SHELL = [
   `./style.css?v=${ASSET_VERSION}`,
   `./script.js?v=${ASSET_VERSION}`,
   `./android-updates.js?v=${ASSET_VERSION}`,
+  `./android-capacitor.mjs?v=${ASSET_VERSION}`,
+  `./capacitor-core.mjs?v=${ASSET_VERSION}`,
   `./pwa.js?v=${ASSET_VERSION}`,
   "./firebase.js",
   "./manifest.webmanifest",

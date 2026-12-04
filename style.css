@@ -2647,6 +2647,34 @@ footer {
     }
 }
 
+/* Final Android sizing pass; keep controls compact without shrinking tap areas. */
+html.capacitor-android body { font-size: 14px !important; }
+html.capacitor-android button { font-size: 12px !important; }
+html.capacitor-android input,
+html.capacitor-android textarea,
+html.capacitor-android select { font-size: 13px !important; }
+html.capacitor-android .app > header {
+    height: 56px !important;
+    min-height: 56px !important;
+    flex-basis: 56px !important;
+    padding-inline: 10px !important;
+}
+html.capacitor-android .app > header .brand h1 { font-size: 18px !important; }
+html.capacitor-android .app > header .brand p { font-size: 10px !important; }
+html.capacitor-android #chat .empty-chat-state strong { font-size: clamp(30px, 8vw, 44px) !important; }
+html.capacitor-android #chat .empty-chat-state p,
+html.capacitor-android #chat .message-content { font-size: 14px !important; }
+html.capacitor-android h2 { font-size: 25px !important; }
+html.capacitor-android h3 { font-size: 18px !important; }
+html.capacitor-android .app > footer .input-container { min-height: 52px; padding: 5px 7px; }
+html.capacitor-android .app > footer #prompt,
+html.capacitor-android .app > footer #prompt:focus { min-height: 36px; font-size: 14px !important; }
+html.capacitor-android .app > footer #attach,
+html.capacitor-android .app > footer #stopResponse { width: 36px !important; height: 36px !important; }
+html.capacitor-android .app > footer #send { width: 38px !important; height: 38px !important; flex-basis: 38px; }
+html.capacitor-android .android-update-copy strong { font-size: 12px; }
+html.capacitor-android .android-update-copy span { font-size: 10px; }
+
 .android-update-banner {
     display: flex;
     flex: 0 0 auto;

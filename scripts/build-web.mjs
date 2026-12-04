@@ -12,6 +12,7 @@ const files = [
   "pwa.js",
   "service-worker.js",
   "firebase.js",
+  "android-capacitor.mjs",
   "manifest.webmanifest",
   "cadencea-mark.png",
   "icons",
@@ -27,4 +28,8 @@ await mkdir(output, { recursive: true });
 for (const file of files) {
   await cp(path.join(root, file), path.join(output, file), { recursive: true });
 }
+await cp(
+  path.join(root, "node_modules/@capacitor/core/dist/index.js"),
+  path.join(output, "capacitor-core.mjs")
+);
 console.log(`Prepared ${files.length} web assets in www/`);

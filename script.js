@@ -9,6 +9,7 @@ import {
     auth,
     googleProvider
 } from "./firebase.js";
+import { getCapacitorPlugin } from "./android-capacitor.mjs";
 
 import {
     onAuthStateChanged,
@@ -2090,7 +2091,7 @@ async function ensureChatHistoryLoaded(userId = currentUserId) {
 async function signInWithGoogleAccountChooser() {
     let user;
     if (window.Capacitor?.getPlatform?.() === "android") {
-        const firebaseAuthentication = window.Capacitor.registerPlugin("FirebaseAuthentication");
+        const firebaseAuthentication = await getCapacitorPlugin("FirebaseAuthentication");
         let nativeResult;
         let usedAlternateSignIn = false;
         try {
@@ -2345,7 +2346,7 @@ if (logoutButton) {
         activeRequestController?.abort();
         try {
             if (window.Capacitor?.getPlatform?.() === "android") {
-                const firebaseAuthentication = window.Capacitor.registerPlugin("FirebaseAuthentication");
+                const firebaseAuthentication = await getCapacitorPlugin("FirebaseAuthentication");
                 await firebaseAuthentication.signOut();
             }
             await signOut(auth);
