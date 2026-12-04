@@ -152,6 +152,7 @@ let chatHistoryLoadUserId = null;
 let sendWaveTimer = null;
 const messagesByChatId = new Map();
 const temporaryChatIds = new Set();
+const startedConversationChatIds = new Set();
 const DEVICE_IMAGE_DB_NAME = "cadei-device-images";
 const DEVICE_IMAGE_DB_VERSION = 1;
 const DEVICE_IMAGE_STORE_NAME = "images";
@@ -200,7 +201,8 @@ function isTemporaryChat(chatId = activeChatId) {
 function updateTemporaryChatToggle() {
     if (!temporaryChatToggle) return;
     const emptyChat = Boolean(activeChatId)
-        && (messagesByChatId.get(activeChatId) || []).length === 0;
+        && (messagesByChatId.get(activeChatId) || []).length === 0
+        && !startedConversationChatIds.has(activeChatId);
     const selected = isTemporaryChat();
     const hasTypedText = Boolean(input?.value.trim());
     temporaryChatToggle.hidden = !emptyChat || (hasTypedText && !selected);
@@ -1712,6 +1714,7 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
     (userId ? temporaryIds : chatIds).forEach(chatId => {
         messagesByChatId.delete(chatId);
         temporaryChatIds.delete(chatId);
+        startedConversationChatIds.delete(chatId);
     });
     if (!userId || !persistentIds.length) {
         selectedChatIds.clear();
@@ -1754,7 +1757,10 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
             const remaining = messages.filter(message => !deletedMessageIds.has(message.id));
             if (remaining.length === messages.length) return;
             if (remaining.length) messagesByChatId.set(chatId, remaining);
-            else messagesByChatId.delete(chatId);
+            else {
+                messagesByChatId.delete(chatId);
+                startedConversationChatIds.delete(chatId);
+            }
         });
 
         selectedChatIds.clear();
@@ -1778,7 +1784,10 @@ async function deleteSelectedChats({ skipConfirmation = false } = {}) {
         console.warn("Images for deleted chats could not be removed from this device.", error);
     });
     isDeletingChats = false;
-    persistentIds.forEach(chatId => messagesByChatId.delete(chatId));
+    persistentIds.forEach(chatId => {
+        messagesByChatId.delete(chatId);
+        startedConversationChatIds.delete(chatId);
+    });
     selectedChatIds.clear();
     chatSelectionMode = false;
     refreshChatSessions();
@@ -2323,6 +2332,7 @@ onAuthStateChanged(auth, async (user) => {
         chatHistoryLoadUserId = null;
         activeChatId = null;
         temporaryChatIds.clear();
+        startedConversationChatIds.clear();
         chatSelectionMode = false;
         isDeletingChats = false;
         selectedChatIds.clear();
@@ -3077,6 +3087,8 @@ async function sendMessage({ animateFromComposer = false, forcedTask = null, ski
         if (auth.currentUser?.uid !== currentUserId) return;
     }
 
+    startedConversationChatIds.add(requestChatId);
+    updateTemporaryChatToggle();
     if (text.length <= 180) triggerSendWaveEffect();
 
     cancelChatAutoScroll();
