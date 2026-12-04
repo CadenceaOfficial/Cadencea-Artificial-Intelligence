@@ -2092,6 +2092,7 @@ async function signInWithGoogleAccountChooser() {
     if (window.Capacitor?.getPlatform?.() === "android") {
         const firebaseAuthentication = window.Capacitor.registerPlugin("FirebaseAuthentication");
         let nativeResult;
+        let usedAlternateSignIn = false;
         try {
             nativeResult = await firebaseAuthentication.signInWithGoogle({
                 skipNativeAuth: true,
@@ -2101,13 +2102,30 @@ async function signInWithGoogleAccountChooser() {
             if (isGoogleSignInCancelled(credentialManagerError)) throw credentialManagerError;
             console.warn("Google Credential Manager did not start; trying the Android Google sign-in screen.", credentialManagerError);
             setGoogleLoginStatus("Opening Google’s sign-in screen…");
+            usedAlternateSignIn = true;
+            try {
+                nativeResult = await firebaseAuthentication.signInWithGoogle({
+                    skipNativeAuth: true,
+                    useCredentialManager: false
+                });
+            } catch (fallbackError) {
+                throw Object.assign(new Error(fallbackError?.message || String(fallbackError)), {
+                    code: fallbackError?.code,
+                    credentialManagerCode: credentialManagerError?.code || ""
+                });
+            }
+        }
+        let idToken = nativeResult?.credential?.idToken;
+        if (!idToken && !usedAlternateSignIn) {
+            setGoogleLoginStatus("Opening Google’s sign-in screen…");
             nativeResult = await firebaseAuthentication.signInWithGoogle({
                 skipNativeAuth: true,
                 useCredentialManager: false
             });
+            idToken = nativeResult?.credential?.idToken;
         }
-        const idToken = nativeResult.credential?.idToken;
-        if (!idToken) throw new Error("Google sign-in did not return an ID token.");
+        if (!idToken) throw Object.assign(new Error("Google sign-in did not return an ID token."), { code: "GOOGLE_ID_TOKEN_MISSING" });
+        setGoogleLoginStatus("Connecting your Google account to Firebase…");
         const credential = GoogleAuthProvider.credential(idToken);
         const result = await signInWithCredential(auth, credential);
         user = result.user;
@@ -2135,9 +2153,32 @@ function isGoogleSignInCancelled(error) {
 }
 
 function setGoogleLoginStatus(message) {
-    if (!googleLoginStatus) return;
+    if (!googleLoginStatus || window.Capacitor?.getPlatform?.() !== "android") return;
     googleLoginStatus.textContent = message;
     googleLoginStatus.hidden = !message;
+}
+
+function getGoogleSignInFailureMessage(error) {
+    const code = String(error?.code || error?.credentialManagerCode || "").trim().slice(0, 64);
+    const details = `${code} ${error?.message || error || ""}`.toLowerCase();
+    if (/operation[-_ ]not[-_ ]allowed|provider.*disabled/.test(details)) {
+        return "Google sign-in is disabled for this Firebase project. Enable Google in Firebase Authentication sign-in providers.";
+    }
+    if (/developer.?error|(?:^|\D)10(?:\D|$)/.test(details)) {
+        return "Google rejected this app’s OAuth setup. Check that package com.cadencea.ai and this APK’s signing certificate are registered in Firebase.";
+    }
+    if (/invalid[-_ ]credential|invalid[-_ ]idp[-_ ]response|invalid google id token/.test(details)) {
+        return "Google returned a sign-in token Firebase rejected. Check the Google provider and Android OAuth client setup.";
+    }
+    if (/app[-_ ]not[-_ ]authorized|unauthorized[-_ ]domain|api_key_http_referrer_blocked/.test(details)) {
+        return "Firebase does not authorize this app’s sign-in configuration. The diagnostic code is shown below.";
+    }
+    if (/network[-_ ]request[-_ ]failed|network error|unable to resolve host|timeout/.test(details)) {
+        return "Firebase could not reach its sign-in service. Check for a VPN, firewall, or DNS filter blocking Google services.";
+    }
+    const numericCode = details.match(/(?:^|\D)(12500|12501|10)(?:\D|$)/)?.[1];
+    const diagnosticCode = code || numericCode || "not returned";
+    return `Google sign-in failed (code: ${diagnosticCode}). This is not necessarily a connection problem; share this code to identify the cause.`;
 }
 
 async function handleGoogleLogin() {
@@ -2154,12 +2195,13 @@ async function handleGoogleLogin() {
     try {
         await signInWithGoogleAccountChooser();
     } catch (error) {
-        console.error("Google Login Error:", error);
+        console.error("Google Login Error:", { code: error?.code || "", credentialManagerCode: error?.credentialManagerCode || "" }, error);
         if (isGoogleSignInCancelled(error)) {
             setGoogleLoginStatus("Google sign-in was closed. Tap Sign in to try again.");
         } else {
-            setGoogleLoginStatus("Google sign-in could not open. Check your connection and Google Play services, then try again.");
-            addMessage("Google sign-in could not open. Please check your connection and try again.", "ai");
+            const message = getGoogleSignInFailureMessage(error);
+            setGoogleLoginStatus(message);
+            addMessage(message, "ai");
         }
     } finally {
         googleLoginInProgress = false;
