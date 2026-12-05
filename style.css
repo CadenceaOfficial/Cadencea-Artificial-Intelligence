@@ -7531,3 +7531,65 @@ html body:not(.dark) #temporaryChatToggle img {
 html body.dark #temporaryChatToggle img {
     filter: brightness(0) invert(1) !important;
 }
+
+/* Restrained visual polish: flat dark-grey & dark-blue surfaces, crisp 1px borders, GPU-composited motion */
+html body.dark .background {
+    background: var(--ui-bg) !important;
+}
+
+html body.send-wave-effect {
+    filter: none !important;
+    animation: none !important;
+}
+
+html body.dark .app > footer .input-container,
+html body.dark .app > footer .input-container:focus-within {
+    border: 1px solid var(--ui-border) !important;
+    background: var(--ui-surface) !important;
+    box-shadow: none !important;
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html body.dark .app > footer .input-container:focus-within {
+    border-color: #50504c !important;
+}
+
+html body:not(.dark) .app > footer .input-container,
+html body:not(.dark) .app > footer .input-container:focus-within {
+    border: 1px solid rgba(43, 76, 140, 0.24) !important;
+    box-shadow: none !important;
+}
+
+html body .app > footer #stopResponse {
+    box-shadow: none !important;
+}
+
+html body .app button,
+html body .app .sidebar-new-chat {
+    transition:
+        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html body .app button:active,
+html body .app .sidebar-new-chat:active {
+    transform: scale(0.98);
+}
+
+html body .chat-history-message {
+    animation-duration: 320ms !important;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html body .app button,
+    html body .app .sidebar-new-chat {
+        transition: none !important;
+    }
+    html body .app button:active,
+    html body .app .sidebar-new-chat:active {
+        transform: none !important;
+    }
+}
