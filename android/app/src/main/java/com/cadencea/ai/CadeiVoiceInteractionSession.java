@@ -2,6 +2,7 @@ package com.cadencea.ai;
 
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.service.voice.VoiceInteractionSession;
 
@@ -27,7 +28,11 @@ public class CadeiVoiceInteractionSession extends VoiceInteractionSession {
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP
         );
-        startAssistantActivity(intent);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startAssistantActivity(intent);
+        } else {
+            startVoiceActivity(intent);
+        }
         finish();
     }
 }

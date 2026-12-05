@@ -3,6 +3,6 @@
     android:sessionService="com.cadencea.ai.CadeiVoiceInteractionSessionService"
     android:recognitionService="com.cadencea.ai.CadeiRecognitionService"
     android:settingsActivity="com.cadencea.ai.MainActivity"
-    android:supportsAssist="true"
-    android:supportsLaunchVoiceAssistFromKeyguard="true"
-    android:supportsLocalInteraction="true" />
+    android:supportsAssist="false"
+    android:supportsLaunchVoiceAssistFromKeyguard="false"
+    android:supportsLocalInteraction="false" />

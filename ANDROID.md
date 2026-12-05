@@ -4,13 +4,13 @@ This branch adds a Capacitor Android container around the existing Cadei web app
 
 ## Build a local debug APK
 
-Requirements: Node.js 22+, Android Studio with Android SDK, and the JDK supported by the installed Android Gradle Plugin. On Linux, set `ANDROID_HOME` to the SDK location and ensure the JDK is available as `JAVA_HOME` or on `PATH`.
+Requirements: Node.js 22+, JDK 17 or later, Android SDK Platform 36, and Android Build Tools 36.0.0. Firestore emulator tests require JDK 21 or later. On Linux, set `ANDROID_HOME` to the SDK location and ensure the JDK is available as `JAVA_HOME` or on `PATH`. A fresh checkout also needs the ignored `android/app/google-services.json` for this Firebase project; do not commit it.
 
 ```sh
 npm ci
-npm run android:sync
-cd android
-./gradlew assembleDebug
+sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+sdkmanager --licenses
+npm run android:apk
 ```
 
 The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Android Studio can also open the `android/` directory. A release APK for personal sideloading must be signed with a keystore that you control; do not commit the keystore or its passwords.
@@ -24,7 +24,7 @@ To publish a future update, increment both `versionCode` and `versionName` in `a
 ## Current feature status and service requirements
 
 - Existing file selection, camera capture input, and microphone recording remain in the web app. Capacitor's Android WebView requests camera/audio runtime permissions; the corresponding Android permissions are declared in the manifest.
-- Cadei also registers as an Android Default Digital Assistant (`CadeiVoiceInteractionService`, `CadeiVoiceInteractionSessionService`, `CadeiRecognitionService`, and `AssistActivity`). When selected under Android **Settings > Apps > Default apps > Digital assistant app**, holding the power or home button opens Cadei as a translucent half-screen overlay (`https://localhost/?mode=assistant`) blended over the current screen, using the last signed-in account (or guest mode with a reminder when signed out). You can also open that Android setting from **Settings > Set as phone assistant** inside Cadei.
+- Cadei also registers as an Android Default Digital Assistant (`CadeiVoiceInteractionService`, `CadeiVoiceInteractionSessionService`, `CadeiRecognitionService`, and `AssistActivity`). After selecting Cadei under Android **Settings > Apps > Default apps > Digital assistant app** (if the phone offers third-party assistants), the device's configured assistant gesture opens the translucent half-screen overlay (`https://localhost/?mode=assistant`). This reuses the saved Firebase account; sending waits until Firebase finishes restoring it. When no account is signed in, the panel uses guest mode and reminds the user that chats are not saved. The panel does not request screen context or appear above the lock screen. You can open the Android assistant setting from **Settings > Set as phone assistant** inside Cadei. The assistant overlay has text input; speech recognition is not implemented. Shortcut gestures and third-party assistant availability vary by phone maker and Android version, so a long press of power or home cannot be guaranteed by the app.
 - Offline launch uses the existing service worker and its cached app shell. Model requests, Firebase sync, and other server features still need a network connection.
 - Android Google sign-in uses the native Google account picker, not an external browser, to avoid the previous browser session-storage error. If Android Credential Manager cannot start, the app retries with the alternate Google sign-in screen. This build uses the Firebase Android config supplied for the project; `android/app/google-services.json` is ignored by Git and must stay uncommitted. A fresh clone needs its own copy of that file to build with the same Firebase setup. Web sign-in continues to use the existing popup flow.
 - If Google sign-in fails, the Android app displays a cause-specific message and diagnostic code; this helps distinguish Firebase provider or OAuth setup errors from network errors.

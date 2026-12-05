@@ -7210,7 +7210,7 @@ body.dark .chat-sync-status { color: #8DA1C2; }
 /* Compact screenshot-inspired chat greeting and composer. */
 #chat .empty-chat-state {
     width: 100% !important;
-    margin: 14px auto auto !important;
+    margin: auto !important;
     padding: 0 8px !important;
     align-self: center !important;
     text-align: center !important;

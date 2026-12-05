@@ -105,6 +105,11 @@ const assistantCloseButton = document.getElementById("assistantCloseButton");
 const defaultAssistantButton = document.getElementById("defaultAssistantButton");
 const defaultAssistantNote = document.getElementById("defaultAssistantNote");
 
+if (loginNotice?.firstChild?.nodeType === Node.TEXT_NODE) {
+    loginNotice.firstChild.textContent = "Checking your account… ";
+}
+if (assistantAccountBadge) assistantAccountBadge.textContent = "Checking account…";
+
 const imageUpload = document.getElementById("imageUpload");
 const audioUpload = document.getElementById("audioUpload");
 const imagePreview = document.getElementById("imagePreview");
@@ -132,6 +137,7 @@ const documentUpload = document.getElementById("documentUpload");
 // =======================================
 
 let currentUserId = null;
+let authStateKnown = false;
 let greetingRotationIndex = 0;
 let googleLoginInProgress = false;
 let currentUserName = "You";
@@ -783,10 +789,12 @@ function updateSidebarAccount(user) {
             ? `Using last signed-in account (${user.email || displayName})`
             : "Guest mode active — tap to sign in";
     }
-    if (IS_ASSISTANT_MODE && loginNotice && !user) {
+    if (loginNotice && !user) {
         const noticePrefix = loginNotice.firstChild;
         if (noticePrefix && noticePrefix.nodeType === Node.TEXT_NODE) {
-            noticePrefix.textContent = "Guest mode — no signed-in account found; chats won’t be saved. ";
+            noticePrefix.textContent = IS_ASSISTANT_MODE
+                ? "Guest mode — no signed-in account found; chats won’t be saved. "
+                : "Guest chats aren’t saved; anonymous upload counts are kept for daily limits. ";
         }
     }
 
@@ -2604,7 +2612,13 @@ themeToggle?.addEventListener("click", () => {
 // AUTO LOGIN
 // =======================================
 
+// Show the welcome state while Firebase restores the last session. The send
+// handler waits for the observer so a delayed account restore cannot save a
+// signed-in user's first message as a guest chat.
+if (chat && !activeChatId) startNewChat();
+
 onAuthStateChanged(auth, async (user) => {
+    authStateKnown = true;
 
     if (user) setGoogleLoginStatus("");
 
@@ -3334,6 +3348,10 @@ dismissTaskSuggestion?.addEventListener("click", () => {
 async function sendMessage({ animateFromComposer = false, forcedTask = null, skipTaskSuggestion = false } = {}) {
 
     if (isSending || isVoiceTranscribing || isDeletingChats) return;
+    if (!authStateKnown) {
+        setGoogleLoginStatus("Checking your account. Your message is still here; please try again in a moment.");
+        return;
+    }
 
     if (currentUserId && !isTemporaryChat() && !chatHistoryReady) {
         await ensureChatHistoryLoaded(currentUserId);

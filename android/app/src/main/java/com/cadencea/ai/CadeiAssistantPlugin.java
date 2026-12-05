@@ -23,7 +23,7 @@ public class CadeiAssistantPlugin extends Plugin {
     @PluginMethod
     public void closeAssistant(PluginCall call) {
         Activity activity = getActivity();
-        if (activity != null) {
+        if (activity instanceof AssistActivity) {
             activity.runOnUiThread(() -> {
                 activity.finish();
                 activity.overridePendingTransition(0, android.R.anim.fade_out);
@@ -35,15 +35,13 @@ public class CadeiAssistantPlugin extends Plugin {
     @PluginMethod
     public void expandFullApp(PluginCall call) {
         Activity activity = getActivity();
-        if (activity != null) {
+        if (activity instanceof AssistActivity) {
             activity.runOnUiThread(() -> {
                 Intent intent = new Intent(activity, MainActivity.class);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 activity.startActivity(intent);
-                if (activity instanceof AssistActivity) {
-                    activity.finish();
-                    activity.overridePendingTransition(0, android.R.anim.fade_out);
-                }
+                activity.finish();
+                activity.overridePendingTransition(0, android.R.anim.fade_out);
             });
         }
         call.resolve();
