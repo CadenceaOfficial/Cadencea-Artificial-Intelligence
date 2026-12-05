@@ -10,6 +10,7 @@ const files = [
   "sitemap.xml",
   "robots.txt",
   "style.css",
+  "assistant-boot.js",
   "script.js",
   "android-updates.js",
   "pwa.js",

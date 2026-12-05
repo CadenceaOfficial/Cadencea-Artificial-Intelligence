@@ -97,6 +97,13 @@ const googleLogin = document.getElementById("googleLogin");
 const googleLoginStatus = document.getElementById("googleLoginStatus");
 const loginNotice = document.getElementById("loginNotice");
 const loginPromptButton = document.getElementById("loginPromptButton");
+const IS_ASSISTANT_MODE = document.documentElement.classList.contains("assistant-mode");
+const assistantBackdrop = document.getElementById("assistantBackdrop");
+const assistantAccountBadge = document.getElementById("assistantAccountBadge");
+const assistantExpandButton = document.getElementById("assistantExpandButton");
+const assistantCloseButton = document.getElementById("assistantCloseButton");
+const defaultAssistantButton = document.getElementById("defaultAssistantButton");
+const defaultAssistantNote = document.getElementById("defaultAssistantNote");
 
 const imageUpload = document.getElementById("imageUpload");
 const audioUpload = document.getElementById("audioUpload");
@@ -768,6 +775,20 @@ function updateSidebarAccount(user) {
     if (logoutButton) logoutButton.hidden = !user;
     if (switchAccountButton) switchAccountButton.hidden = !user;
     if (loginNotice) loginNotice.hidden = Boolean(user);
+    if (IS_ASSISTANT_MODE && assistantAccountBadge) {
+        assistantAccountBadge.hidden = false;
+        assistantAccountBadge.classList.toggle("is-guest", !user);
+        assistantAccountBadge.textContent = user ? displayName : "Guest mode";
+        assistantAccountBadge.title = user
+            ? `Using last signed-in account (${user.email || displayName})`
+            : "Guest mode active — tap to sign in";
+    }
+    if (IS_ASSISTANT_MODE && loginNotice && !user) {
+        const noticePrefix = loginNotice.firstChild;
+        if (noticePrefix && noticePrefix.nodeType === Node.TEXT_NODE) {
+            noticePrefix.textContent = "Guest mode — no signed-in account found; chats won’t be saved. ";
+        }
+    }
 
     const greeting = chat?.querySelector(".empty-chat-state strong");
     if (greeting) greeting.textContent = getTimeAwareGreeting();
@@ -1149,7 +1170,8 @@ function triggerSendWaveEffect() {
 }
 
 function focusComposerIfDesktop() {
-    if (!input || window.matchMedia?.(MOBILE_TABLET_MEDIA_QUERY).matches) return;
+    if (!input) return;
+    if (!IS_ASSISTANT_MODE && window.matchMedia?.(MOBILE_TABLET_MEDIA_QUERY).matches) return;
     input.focus({ preventScroll: true });
 }
 
@@ -1213,6 +1235,7 @@ function addMessage(text, type) {
     }
 
     chat.appendChild(message);
+    if (IS_ASSISTANT_MODE) document.documentElement.classList.add("assistant-has-messages");
 
     scrollChatToLatest();
 
@@ -1953,6 +1976,7 @@ function openChat(chatId) {
     const messages = messagesByChatId.get(chatId) || [];
 
     if (!messages.length) {
+        document.documentElement.classList.remove("assistant-has-messages");
         const emptyState = document.createElement("div");
         emptyState.className = "empty-chat-state";
 
@@ -1962,6 +1986,7 @@ function openChat(chatId) {
 
         chat.appendChild(emptyState);
     } else {
+        document.documentElement.classList.add("assistant-has-messages");
         messages.slice(-200).forEach(appendHistoryMessage);
         chat.scrollTop = chat.scrollHeight;
     }
@@ -4327,6 +4352,87 @@ if (audioUpload) {
 // =======================================
 // AUTO FOCUS
 // =======================================
+
+// =======================================
+// ANDROID DEFAULT ASSISTANT OVERLAY
+// =======================================
+
+async function closeAssistantOverlay() {
+    if (window.Capacitor?.getPlatform?.() === "android") {
+        try {
+            const assistantPlugin = await getCapacitorPlugin("CadeiAssistant");
+            await assistantPlugin.closeAssistant();
+            return;
+        } catch (error) {
+            console.warn("Could not close native assistant overlay.", error);
+        }
+    }
+    window.location.href = "./";
+}
+
+async function expandAssistantToFullApp() {
+    if (window.Capacitor?.getPlatform?.() === "android") {
+        try {
+            const assistantPlugin = await getCapacitorPlugin("CadeiAssistant");
+            await assistantPlugin.expandFullApp();
+            return;
+        } catch (error) {
+            console.warn("Could not open full Android app.", error);
+        }
+    }
+    window.location.href = "./";
+}
+
+if (IS_ASSISTANT_MODE) {
+    if (assistantBackdrop) assistantBackdrop.hidden = false;
+    if (assistantAccountBadge) assistantAccountBadge.hidden = false;
+    if (assistantExpandButton) assistantExpandButton.hidden = false;
+    if (assistantCloseButton) assistantCloseButton.hidden = false;
+
+    assistantBackdrop?.addEventListener("click", () => {
+        void closeAssistantOverlay();
+    });
+    assistantCloseButton?.addEventListener("click", () => {
+        void closeAssistantOverlay();
+    });
+    assistantExpandButton?.addEventListener("click", () => {
+        void expandAssistantToFullApp();
+    });
+    assistantAccountBadge?.addEventListener("click", () => {
+        if (!currentUserId) {
+            void signInWithGoogleAccountChooser();
+        } else {
+            void expandAssistantToFullApp();
+        }
+    });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !reportDialog?.open && !attachMenu?.classList.contains("show")) {
+            void closeAssistantOverlay();
+        }
+    });
+    window.addEventListener("cadei:assistant-focus", () => {
+        input?.focus({ preventScroll: true });
+    });
+    window.setTimeout(() => {
+        input?.focus({ preventScroll: true });
+    }, 180);
+}
+
+if (defaultAssistantButton && document.documentElement.classList.contains("capacitor-android")) {
+    defaultAssistantButton.hidden = false;
+    if (defaultAssistantNote) defaultAssistantNote.hidden = false;
+    defaultAssistantButton.addEventListener("click", async () => {
+        try {
+            const assistantPlugin = await getCapacitorPlugin("CadeiAssistant");
+            await assistantPlugin.openAssistantSettings();
+        } catch (error) {
+            console.error("Could not open assistant settings.", error);
+            if (defaultAssistantNote) {
+                defaultAssistantNote.textContent = "Open Android Settings > Apps > Default apps > Digital assistant app and choose Cadei.";
+            }
+        }
+    });
+}
 
 // =======================================
 // CADENCEA AI INITIALIZED

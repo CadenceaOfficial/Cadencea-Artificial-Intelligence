@@ -27,7 +27,8 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css?v=47">
+    <script src="./assistant-boot.js?v=48"></script>
+    <link rel="stylesheet" href="style.css?v=48">
 
     <!-- KaTeX -->
     <link rel="stylesheet"
@@ -50,6 +51,7 @@
 
     <!-- Background -->
     <div class="background"></div>
+    <div id="assistantBackdrop" class="assistant-backdrop" hidden></div>
 
     <aside class="sidebar" id="sidebar" aria-label="Account and chat navigation">
         <div class="sidebar-content">
@@ -114,6 +116,12 @@
                             <small class="user-settings-storage-note">Saved on this device for the signed-in account.</small>
                         </div>
                         <p id="userSettingsGuestNote">Sign in to save a profile and response instructions for this account.</p>
+                        <button id="defaultAssistantButton" class="sidebar-theme-toggle assistant-settings-button" type="button" hidden>
+                            Set as phone assistant
+                        </button>
+                        <small id="defaultAssistantNote" class="user-settings-storage-note" hidden>
+                            Launch Cadei in half-screen when holding the power or home button.
+                        </small>
                         <button id="installAppButton" class="install-app-button" type="button" hidden>
                             <span aria-hidden="true">＋</span>
                             Install Cadei
@@ -159,6 +167,7 @@
 
         <!-- Header -->
         <header>
+            <div class="assistant-drag-handle" aria-hidden="true"></div>
 
             <div class="header-left">
 
@@ -182,6 +191,18 @@
 
                 <button id="googleLogin" class="header-login-button" type="button">
                     Sign in
+                </button>
+
+                <button id="assistantAccountBadge" class="assistant-account-badge" type="button" hidden>
+                    Guest mode
+                </button>
+
+                <button id="assistantExpandButton" class="assistant-header-button" type="button" aria-label="Open full Cadei app" title="Open full app" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></svg>
+                </button>
+
+                <button id="assistantCloseButton" class="assistant-header-button" type="button" aria-label="Close assistant" title="Close" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
                 </button>
 
             </div>

@@ -1,11 +1,12 @@
-const CACHE_NAME = "cadencea-ai-shell-v47";
-const ASSET_VERSION = "47";
+const CACHE_NAME = "cadencea-ai-shell-v48";
+const ASSET_VERSION = "48";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
   `./index.html?v=${ASSET_VERSION}`,
   "./get-cadei.html",
   `./style.css?v=${ASSET_VERSION}`,
+  `./assistant-boot.js?v=${ASSET_VERSION}`,
   `./script.js?v=${ASSET_VERSION}`,
   `./android-updates.js?v=${ASSET_VERSION}`,
   `./android-capacitor.mjs?v=${ASSET_VERSION}`,
