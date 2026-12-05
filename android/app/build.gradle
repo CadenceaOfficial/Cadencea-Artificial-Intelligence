@@ -1,8 +1,28 @@
 apply plugin: 'com.android.application'
 
+def releaseSigningValues = [
+    storeFile: System.getenv('CADEI_RELEASE_KEYSTORE'),
+    storePassword: System.getenv('CADEI_RELEASE_KEYSTORE_PASSWORD'),
+    keyAlias: System.getenv('CADEI_RELEASE_KEY_ALIAS'),
+    keyPassword: System.getenv('CADEI_RELEASE_KEY_PASSWORD')
+]
+def hasReleaseSigning = releaseSigningValues.values().every {
+    it != null && !it.toString().trim().isEmpty()
+}
+
 android {
     namespace = "com.cadencea.ai"
     compileSdk = rootProject.ext.compileSdkVersion
+    if (hasReleaseSigning) {
+        signingConfigs {
+            release {
+                storeFile file(releaseSigningValues.storeFile)
+                storePassword releaseSigningValues.storePassword
+                keyAlias releaseSigningValues.keyAlias
+                keyPassword releaseSigningValues.keyPassword
+            }
+        }
+    }
     defaultConfig {
         applicationId "com.cadencea.ai"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -18,6 +38,9 @@ android {
     }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -43,6 +66,16 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+if (!hasReleaseSigning) {
+    tasks.configureEach { task ->
+        if (task.name == 'packageRelease') {
+            task.doFirst {
+                throw new GradleException('Release signing is required. Configure the CADEI_RELEASE_KEYSTORE and CADEI_RELEASE_KEY_* environment variables.')
+            }
+        }
+    }
+}
 
 try {
     def servicesJSON = file('google-services.json')

@@ -18,6 +18,14 @@ Last reviewed: 2026-12-05. This is a scoped review for the Android assistant and
 | Moderate, development only | `functions/` dependency audit reports five moderate ESLint-related advisories (`eslint`, `file-entry-cache`, `flat-cache`, `rimraf`, and `glob`). Fixing the chain requires an ESLint major upgrade; the deployed function runtime is not affected by these development packages. | Open |
 | Informational | `firebase.js` ships Firebase web client configuration and a reCAPTCHA site key. These are public client identifiers, not private service credentials; restrict their use in the Firebase/Google consoles and enforce App Check and Firestore rules. | Review configuration |
 | Informational | Default-assistant hardware shortcuts vary by device and must be enabled by the user in Android settings. No physical phone was available for invocation testing. | Device check needed |
+| Low / incomplete feature | The exported `CadeiRecognitionService` has no additional bind permission. Its current implementation immediately returns `ERROR_CLIENT` and does not capture or return audio. | Android speech-recognition services are discoverable by other apps; this stub exposes no useful data but should be reviewed before speech recognition is implemented. |
+
+## APK release controls
+
+- The release workflow reads signing and Firebase config only from GitHub Actions secrets. Neither the keystore nor `google-services.json` is committed.
+- Before publishing, the workflow verifies the APK signature and requires the signing certificate to match the latest published `Cadei.apk`. It also checks app ID, increasing version code, tag/version agreement, and packaged web assets.
+- No release was created in this task. The existing release APK could not be downloaded from this environment to inspect its certificate locally; the GitHub runner performs the continuity check before a future release is created.
+- A debug APK was built locally and is not a replacement for the release-signed APK. Publishing is blocked until the original signing key is provided as Actions secrets and passes the continuity check.
 
 ## Checks performed
 

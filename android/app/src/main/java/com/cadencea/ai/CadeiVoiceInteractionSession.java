@@ -15,7 +15,9 @@ public class CadeiVoiceInteractionSession extends VoiceInteractionSession {
     @Override
     public void onPrepareShow(Bundle args, int showFlags) {
         super.onPrepareShow(args, showFlags);
-        setUiEnabled(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            setUiEnabled(false);
+        }
     }
 
     @Override

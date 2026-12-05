@@ -4,22 +4,30 @@ This branch adds a Capacitor Android container around the existing Cadei web app
 
 ## Build a local debug APK
 
-Requirements: Node.js 22+, JDK 17 or later, Android SDK Platform 36, and Android Build Tools 36.0.0. Firestore emulator tests require JDK 21 or later. On Linux, set `ANDROID_HOME` to the SDK location and ensure the JDK is available as `JAVA_HOME` or on `PATH`. A fresh checkout also needs the ignored `android/app/google-services.json` for this Firebase project; do not commit it.
+Requirements: Node.js 22+, JDK 21, Android SDK Platform 36, and Android Build Tools 35.0.0 (the default selected by Android Gradle Plugin 8.13.0). The project uses Gradle 8.14.3. Firestore emulator tests also require JDK 21 or later. Set `ANDROID_HOME` and `ANDROID_SDK_ROOT` to the SDK location and `JAVA_HOME` to JDK 21. A fresh checkout also needs the ignored `android/app/google-services.json` for this Firebase project; do not commit it.
 
 ```sh
 npm ci
-sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-sdkmanager --licenses
+yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+sdkmanager --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 npm run android:apk
 ```
 
-The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Android Studio can also open the `android/` directory. A release APK for personal sideloading must be signed with a keystore that you control; do not commit the keystore or its passwords.
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Android Studio can also open the `android/` directory. A debug APK is signed with the debug key and may not replace an APK installed from a differently signed GitHub release.
 
 ## In-app Android updates
 
 On Android, Cadei checks the latest published GitHub Release for this repository through Capacitor's native HTTPS client and compares its version with the installed app. When a newer release includes an APK named `Cadei.apk`, the app shows an update banner. Tapping **Download & install** downloads the APK into the app cache and opens Android's package installer. Android requires you to confirm installation; on some devices you may first need to allow Cadei to install apps from this source in Android settings.
 
-To publish a future update, increment both `versionCode` and `versionName` in `android/app/build.gradle`, build an APK, and publish a GitHub Release with a matching version tag (for example `v1.2.0`) and the APK asset named exactly `Cadei.apk`. Keep the same signing key for every update so Android can install it over the existing app. The repository is public, so release APKs are public downloads. The in-app checker cannot update versions older than the first APK that contains this checker; those users must install the first update once.
+The `.github/workflows/android-release.yml` workflow runs when a `v*` tag is pushed. It builds a signed APK, verifies its application ID, version name/code, packaged web assets, and signature against the latest published `Cadei.apk`, then creates the GitHub Release and uploads the verified APK under the exact name `Cadei.apk`. A failed build or check prevents release creation. Do not manually create the release first.
+
+Before tagging a release, increment both `versionCode` and `versionName` in `android/app/build.gradle`; the tag must match the version name (for example, version `1.8.0` uses tag `v1.8.0`). Configure these GitHub Actions secrets in the repository settings:
+
+- `GOOGLE_SERVICES_JSON_BASE64` — base64 encoding of this project's ignored `android/app/google-services.json`.
+- `CADEI_RELEASE_KEYSTORE_BASE64` — base64 encoding of the existing Android release keystore.
+- `CADEI_RELEASE_KEYSTORE_PASSWORD`, `CADEI_RELEASE_KEY_ALIAS`, and `CADEI_RELEASE_KEY_PASSWORD` — the existing keystore credentials.
+
+Keep the same signing key used by the latest published APK. The workflow compares signer certificates and stops if they differ, so Android can continue installing updates over the existing app. Never commit the keystore, passwords, or Firebase configuration. The repository is public, so release APKs are public downloads. The in-app checker cannot update versions older than the first APK that contains this checker; those users must install the first update once.
 
 ## Current feature status and service requirements
 

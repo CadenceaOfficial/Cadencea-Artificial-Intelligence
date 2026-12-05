@@ -1,0 +1,193 @@
+name: Android APK release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Java 21
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+
+      - name: Install required Android packages and accept licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          set -o pipefail
+          sdkmanager --sdk_root="$ANDROID_HOME" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;35.0.0"
+
+      - name: Validate and prepare private build inputs
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          CADEI_RELEASE_KEYSTORE_BASE64: ${{ secrets.CADEI_RELEASE_KEYSTORE_BASE64 }}
+          CADEI_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.CADEI_RELEASE_KEYSTORE_PASSWORD }}
+          CADEI_RELEASE_KEY_ALIAS: ${{ secrets.CADEI_RELEASE_KEY_ALIAS }}
+          CADEI_RELEASE_KEY_PASSWORD: ${{ secrets.CADEI_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in GOOGLE_SERVICES_JSON_BASE64 CADEI_RELEASE_KEYSTORE_BASE64 CADEI_RELEASE_KEYSTORE_PASSWORD CADEI_RELEASE_KEY_ALIAS CADEI_RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "Required GitHub Actions secret is missing: $name" >&2
+              exit 1
+            fi
+          done
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path('android/app/google-services.json').read_text())
+          packages = [item.get('client_info', {}).get('android_client_info', {}).get('package_name') for item in config.get('client', [])]
+          if 'com.cadencea.ai' not in packages:
+              raise SystemExit('Google Services config does not include com.cadencea.ai')
+          PY
+          printf '%s' "$CADEI_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cadei-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/cadei-release.jks" \
+            -storepass:env CADEI_RELEASE_KEYSTORE_PASSWORD \
+            -alias "$CADEI_RELEASE_KEY_ALIAS" >/dev/null
+          echo "CADEI_RELEASE_KEYSTORE=$RUNNER_TEMP/cadei-release.jks" >> "$GITHUB_ENV"
+
+      - name: Install dependencies and sync the current web source
+        run: |
+          npm ci
+          npm run android:sync
+
+      - name: Build signed release APK
+        env:
+          CADEI_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.CADEI_RELEASE_KEYSTORE_PASSWORD }}
+          CADEI_RELEASE_KEY_ALIAS: ${{ secrets.CADEI_RELEASE_KEY_ALIAS }}
+          CADEI_RELEASE_KEY_PASSWORD: ${{ secrets.CADEI_RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Verify APK identity, source assets, version, and signing continuity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="$GITHUB_WORKSPACE/android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$apk"
+          apkanalyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          app_id=$("$apkanalyzer" manifest application-id "$apk")
+          version_name=$("$apkanalyzer" manifest version-name "$apk")
+          version_code=$("$apkanalyzer" manifest version-code "$apk")
+          tag_version="${GITHUB_REF_NAME#v}"
+          test "$app_id" = "com.cadencea.ai"
+          test "$version_name" = "$tag_version"
+          "$apksigner" verify --verbose "$apk"
+
+          mkdir -p "$RUNNER_TEMP/previous-release"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern Cadei.apk \
+            --dir "$RUNNER_TEMP/previous-release" --latest
+          previous="$RUNNER_TEMP/previous-release/Cadei.apk"
+          test -s "$previous"
+          previous_id=$("$apkanalyzer" manifest application-id "$previous")
+          previous_code=$("$apkanalyzer" manifest version-code "$previous")
+          test "$previous_id" = "$app_id"
+          if (( version_code <= previous_code )); then
+            echo "APK versionCode must increase beyond the latest published APK" >&2
+            exit 1
+          fi
+
+          signer_sha256() {
+            "$apksigner" verify --print-certs "$1" |
+              awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print tolower($2); exit }' |
+              tr -d ' :'
+          }
+          candidate_signer=$(signer_sha256 "$apk")
+          published_signer=$(signer_sha256 "$previous")
+          if [[ -z "$candidate_signer" || "$candidate_signer" != "$published_signer" ]]; then
+            echo "APK signing certificate does not match the latest published APK; refusing release" >&2
+            exit 1
+          fi
+
+          python3 - "$apk" <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import sys
+          apk = Path(sys.argv[1])
+          assets = Path('android/app/src/main/assets/public')
+          with ZipFile(apk) as archive:
+              for source in assets.rglob('*'):
+                  if not source.is_file():
+                      continue
+                  name = 'assets/public/' + source.relative_to(assets).as_posix()
+                  if archive.read(name) != source.read_bytes():
+                      raise SystemExit(f'APK asset differs from current source: {name}')
+          PY
+          mkdir -p "$RUNNER_TEMP/verified-release"
+          cp "$apk" "$RUNNER_TEMP/verified-release/Cadei.apk"
+          sha256sum "$RUNNER_TEMP/verified-release/Cadei.apk"
+          echo "Verified applicationId=$app_id versionName=$version_name versionCode=$version_code"
+
+      - name: Save verified APK for the publish job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verified-cadei-apk
+          path: ${{ runner.temp }}/verified-release/Cadei.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build-and-verify
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download verified APK
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-cadei-apk
+          path: release-assets
+
+      - name: Create GitHub release after successful verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s release-assets/Cadei.apk
+          gh release create "$GITHUB_REF_NAME" release-assets/Cadei.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag

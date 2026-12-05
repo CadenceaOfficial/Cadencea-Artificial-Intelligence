@@ -19,6 +19,7 @@
 - `cadence-ai-backend/src/index.js` is the Cloudflare Worker for AI requests, token checks, quotas, titles, and file-data validation. Its production origin list includes the Android WebView origin `https://localhost`.
 - `functions/index.js` contains the Firebase Functions Gemini endpoint, with Firebase token verification and per-user quota storage.
 - `android-updates.js` checks the repository's release metadata for app updates. It does not publish releases itself.
+- `.github/workflows/android-release.yml` runs on `v*` tag pushes. A build job creates and verifies the signed APK, including matching its signer to the latest published `Cadei.apk`; only then can the separate publish job create a GitHub Release. It requires Actions secrets for the existing signing key and ignored Firebase Android config.
 - `firebase.json` describes Firebase Hosting headers. The main public URL is GitHub Pages, so those response-header settings do not apply there; `index.html` also carries a meta CSP for supported directives.
 
 ## Test environments
