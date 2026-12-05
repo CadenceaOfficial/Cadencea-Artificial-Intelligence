@@ -14,6 +14,6 @@ Last reviewed: 2026-12-05
 
 ## Not completed
 
-- `npm run android:apk` synchronized the web assets and reached Gradle, then stopped because the Android SDK is absent (`SDK location not found`). No APK was produced by this run.
+- `npm run android:apk` synchronized the web assets and reached Gradle, then stopped because the Android SDK is absent (`SDK location not found`). No APK was produced by this run. An older ignored APK artifact is present, but predates these changes and is not verified for this version.
 - No Android device is connected. Installation, signing with a personal release key, and the power/home/gesture invocation need a device/build environment with the Android SDK.
 - No full end-to-end backend request was sent to a model provider during the test run.
