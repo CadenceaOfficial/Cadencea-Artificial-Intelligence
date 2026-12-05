@@ -71,7 +71,12 @@ async function readLatestReleaseData() {
         const http = await getCapacitorPlugin("CapacitorHttp");
         const response = await http.get({
             url: LATEST_RELEASE_URL,
-            headers: { ...headers, "User-Agent": "Cadei-Android-App" },
+            headers: {
+                ...headers,
+                "Cache-Control": "no-cache",
+                Pragma: "no-cache",
+                "User-Agent": "Cadei-Android-App"
+            },
             connectTimeout: 10_000,
             readTimeout: 15_000
         });
@@ -148,7 +153,7 @@ async function checkForUpdate({ manual = false } = {}) {
         } else {
             availableRelease = null;
             updateBanner.hidden = true;
-            setMenuStatus(manual ? "Cadei is up to date." : "");
+            setMenuStatus(manual ? `Cadei ${installedVersion} is up to date (latest GitHub release: ${release.tag_name}).` : "");
         }
     } catch (error) {
         console.warn("Cadei update check failed.", error);
