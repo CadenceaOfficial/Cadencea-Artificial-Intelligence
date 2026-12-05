@@ -6,6 +6,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const output = path.join(root, "www");
 const files = [
   "index.html",
+  "get-cadei.html",
+  "sitemap.xml",
+  "robots.txt",
   "style.css",
   "script.js",
   "android-updates.js",

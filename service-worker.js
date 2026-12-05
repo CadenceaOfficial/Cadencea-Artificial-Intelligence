@@ -1,9 +1,10 @@
-const CACHE_NAME = "cadencea-ai-shell-v45";
-const ASSET_VERSION = "44";
+const CACHE_NAME = "cadencea-ai-shell-v46";
+const ASSET_VERSION = "46";
 const APP_BASE = new URL("./", self.location.href);
 const APP_SHELL = [
   "./",
   `./index.html?v=${ASSET_VERSION}`,
+  "./get-cadei.html",
   `./style.css?v=${ASSET_VERSION}`,
   `./script.js?v=${ASSET_VERSION}`,
   `./android-updates.js?v=${ASSET_VERSION}`,
@@ -64,6 +65,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request).catch(async () => {
         const cache = await caches.open(CACHE_NAME);
+        const requestedPath = new URL(request.url).pathname;
+        const downloadPath = new URL("./get-cadei.html", APP_BASE).pathname;
+        if (requestedPath === downloadPath) {
+          return (await cache.match(new URL("./get-cadei.html", APP_BASE).href)) || Response.error();
+        }
         return (await cache.match(APP_INDEX_URL)) || Response.error();
       })
     );
@@ -73,8 +79,8 @@ self.addEventListener("fetch", (event) => {
   if (!CACHEABLE_PATHS.has(url.pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(url.pathname, { ignoreSearch: true });
-    if (cached) return cached;
+    const cached = await cache.match(request)
+      || await cache.match(url.pathname, { ignoreSearch: true });
 
     try {
       const response = await fetch(request);
@@ -83,7 +89,7 @@ self.addEventListener("fetch", (event) => {
       }
       return response;
     } catch {
-      return Response.error();
+      return cached || Response.error();
     }
   })());
 });
