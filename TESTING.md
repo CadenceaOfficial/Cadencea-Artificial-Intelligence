@@ -20,7 +20,7 @@ Last reviewed: 2026-12-05
 
 ## Not completed
 
-- A release-signed APK and GitHub release were not produced. The local artifact is debug-signed; the original release keystore is not present in the tracked project. GitHub Actions secrets must be configured, and the workflow must confirm the existing release signer before publishing.
-- The GitHub Actions workflow has not been run on GitHub. The current release APK could not be downloaded in this environment for local signer comparison; the future workflow performs that comparison on its runner.
+- A GitHub release was not produced. The local APK is debug-signed, and its certificate matches the downloaded public v1.6.9 APK. No separate production release keystore was found.
+- The GitHub Actions workflow has not been run on GitHub. Its five required Actions secrets are missing. The workflow verifies package ID, version, assets, increasing version code, and signer continuity before its separate publish job.
 - No Android device is connected. Installation, release-key update behavior, and the power/home/gesture invocation were not device-tested.
 - No full end-to-end backend request was sent to a model provider during the test run.

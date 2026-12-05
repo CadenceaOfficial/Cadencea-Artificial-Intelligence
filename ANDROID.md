@@ -13,21 +13,21 @@ sdkmanager --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;andr
 npm run android:apk
 ```
 
-The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Android Studio can also open the `android/` directory. A debug APK is signed with the debug key and may not replace an APK installed from a differently signed GitHub release.
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Android Studio can also open the `android/` directory. A debug APK may not replace an APK signed with a different certificate. For this project, the local debug certificate matches the public v1.6.9 release certificate; this was verified by comparing both APKs. No phone install was performed.
 
 ## In-app Android updates
 
 On Android, Cadei checks the latest published GitHub Release for this repository through Capacitor's native HTTPS client and compares its version with the installed app. When a newer release includes an APK named `Cadei.apk`, the app shows an update banner. Tapping **Download & install** downloads the APK into the app cache and opens Android's package installer. Android requires you to confirm installation; on some devices you may first need to allow Cadei to install apps from this source in Android settings.
 
-The `.github/workflows/android-release.yml` workflow runs when a `v*` tag is pushed. It builds a signed APK, verifies its application ID, version name/code, packaged web assets, and signature against the latest published `Cadei.apk`, then creates the GitHub Release and uploads the verified APK under the exact name `Cadei.apk`. A failed build or check prevents release creation. Do not manually create the release first.
+The `.github/workflows/android-release.yml` workflow on the `android-app` branch runs when a `v*` tag is pushed. It builds a signed APK, verifies its application ID, version name/code, packaged web assets, and signature against the latest published `Cadei.apk`, then creates the GitHub Release and uploads the verified APK under the exact name `Cadei.apk`. A failed build or check prevents release creation. Do not manually create the release first. No release tag has been pushed.
 
 Before tagging a release, increment both `versionCode` and `versionName` in `android/app/build.gradle`; the tag must match the version name (for example, version `1.8.0` uses tag `v1.8.0`). Configure these GitHub Actions secrets in the repository settings:
 
 - `GOOGLE_SERVICES_JSON_BASE64` — base64 encoding of this project's ignored `android/app/google-services.json`.
-- `CADEI_RELEASE_KEYSTORE_BASE64` — base64 encoding of the existing Android release keystore.
+- `CADEI_RELEASE_KEYSTORE_BASE64` — base64 encoding of the local Android debug keystore whose certificate matches the public APK.
 - `CADEI_RELEASE_KEYSTORE_PASSWORD`, `CADEI_RELEASE_KEY_ALIAS`, and `CADEI_RELEASE_KEY_PASSWORD` — the existing keystore credentials.
 
-Keep the same signing key used by the latest published APK. The workflow compares signer certificates and stops if they differ, so Android can continue installing updates over the existing app. Never commit the keystore, passwords, or Firebase configuration. The repository is public, so release APKs are public downloads. The in-app checker cannot update versions older than the first APK that contains this checker; those users must install the first update once.
+Keep the same signing key used by the latest published APK. The local Android debug keystore is the only matching keystore found; there is no separate production release keystore. The workflow compares signer certificates and stops if they differ, so Android can continue installing updates over the existing app. Never commit the keystore, passwords, or Firebase configuration. The repository is public, so release APKs are public downloads. The checker embedded in v1.6.9 already reads the latest release API and can offer v1.7.1 when a stable release containing the exact `Cadei.apk` asset is published. It compares release tag versions, validates the APK URL and size, reports download progress, and opens Android's installer; release notes and versionCode are not used by the checker. Android validates the APK signature and the user confirms installation.
 
 ## Current feature status and service requirements
 

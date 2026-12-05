@@ -24,8 +24,8 @@ Last reviewed: 2026-12-05. This is a scoped review for the Android assistant and
 
 - The release workflow reads signing and Firebase config only from GitHub Actions secrets. Neither the keystore nor `google-services.json` is committed.
 - Before publishing, the workflow verifies the APK signature and requires the signing certificate to match the latest published `Cadei.apk`. It also checks app ID, increasing version code, tag/version agreement, and packaged web assets.
-- No release was created in this task. The existing release APK could not be downloaded from this environment to inspect its certificate locally; the GitHub runner performs the continuity check before a future release is created.
-- A debug APK was built locally and is not a replacement for the release-signed APK. Publishing is blocked until the original signing key is provided as Actions secrets and passes the continuity check.
+- No release was created in this task. The public v1.6.9 APK was downloaded; its signing certificate matches the local v1.7.1 APK and the local Android debug keystore. The release workflow will repeat the signer comparison in CI.
+- The public app uses an Android Debug signing certificate. Replacing it without a supported signing-key migration would block in-place updates. Keep the matching key private and restrict repository Actions access. Publishing is blocked until the matching key and Firebase config are entered as Actions secrets.
 
 ## Checks performed
 

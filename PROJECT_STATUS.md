@@ -13,11 +13,12 @@ Last reviewed: 2026-12-05
 ## APK and release status
 
 - `npm run android:apk` produced `android/app/build/outputs/apk/debug/app-debug.apk` from the current source. Package ID, version name/code, signature, and all 43 packaged web assets were checked.
-- This is a debug-signed APK. It may not install over a copy signed by the existing GitHub release key. No GitHub Release was created and no APK was uploaded.
+- This is a debug-signed APK, but its signing certificate exactly matches the public `v1.6.9` APK. The application ID is unchanged and version code `18` is higher than `16`, so Android's update compatibility checks are satisfied. No phone was modified and no GitHub Release was created.
 - The latest published GitHub release is `v1.6.9`; the source is `1.7.1` / code `18`.
-- The repository had no release workflow. `.github/workflows/android-release.yml` now builds on `v*` tag pushes, verifies identity/version/assets and signing-certificate continuity with the latest published `Cadei.apk`, and creates the release only in a subsequent job after verification succeeds.
-- The workflow requires repository Actions secrets for the existing release keystore and Firebase Android configuration. Until the existing signing key is available and matches the published APK, release publishing will stop.
-- The published APK could not be downloaded from this environment for local signer comparison; the workflow performs that comparison on the GitHub runner before publishing.
+- `.github/workflows/android-release.yml` builds on `v*` tag pushes, verifies identity/version/assets and signing-certificate continuity with the latest published `Cadei.apk`, and creates the release only in a subsequent job after verification succeeds. It is on the dedicated `android-app` branch; no release tag was pushed.
+- No separate production release keystore was found. The local Android debug keystore has the exact certificate used by public `v1.6.9` and by the local `v1.7.1` APK. Preserve it for update continuity; do not generate a replacement.
+- The release workflow needs five repository Actions secrets: `GOOGLE_SERVICES_JSON_BASE64`, `CADEI_RELEASE_KEYSTORE_BASE64`, `CADEI_RELEASE_KEYSTORE_PASSWORD`, `CADEI_RELEASE_KEY_ALIAS`, and `CADEI_RELEASE_KEY_PASSWORD`. All five are currently missing, so a tagged release would stop before building.
+- The v1.6.9 APK was downloaded and inspected locally. Its embedded update checker reads GitHub's `/releases/latest` API, so a stable `v1.7.1` release with a `Cadei.apk` asset will be offered automatically. The checker displays download progress and opens Android's installer; the user must confirm installation.
 - No Android device is connected, so installation and the default-assistant gesture were not tested on a phone.
 
 See [ANDROID.md](ANDROID.md), [APK_RELEASE_AUDIT.md](APK_RELEASE_AUDIT.md), [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md), and [TESTING.md](TESTING.md) for details.
